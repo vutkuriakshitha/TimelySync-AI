@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
@@ -63,42 +63,46 @@ def reload_models_endpoint():
 
 
 @app.post("/predict/failure", response_model=FailurePredictionResponse, dependencies=[Depends(verify_internal_api_key)])
-def predict_failure(features: TaskFeatures):
+def predict_failure(features: TaskFeatures, background_tasks: BackgroundTasks):
     try:
         result = failure_predictor.predict(features)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    save_prediction("failure", features.model_dump(), result.model_dump())
+    # Stored after the response is sent, so a slow database never delays predictions.
+    background_tasks.add_task(save_prediction, "failure", features.model_dump(), result.model_dump())
     return result
 
 
 @app.post("/predict/impact", response_model=ImpactPredictionResponse, dependencies=[Depends(verify_internal_api_key)])
-def predict_impact(features: TaskFeatures):
+def predict_impact(features: TaskFeatures, background_tasks: BackgroundTasks):
     try:
         result = impact_predictor.predict(features)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    save_prediction("impact", features.model_dump(), result.model_dump())
+    # Stored after the response is sent, so a slow database never delays predictions.
+    background_tasks.add_task(save_prediction, "impact", features.model_dump(), result.model_dump())
     return result
 
 
 @app.post("/predict/postanalysis", response_model=PostAnalysisResponse, dependencies=[Depends(verify_internal_api_key)])
-def predict_postanalysis(features: PostAnalysisRequest):
+def predict_postanalysis(features: PostAnalysisRequest, background_tasks: BackgroundTasks):
     try:
         result = postanalysis_predictor.predict(features)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    save_prediction("postanalysis", features.model_dump(), result.model_dump())
+    # Stored after the response is sent, so a slow database never delays predictions.
+    background_tasks.add_task(save_prediction, "postanalysis", features.model_dump(), result.model_dump())
     return result
 
 
 @app.post("/predict/intake", response_model=IntakeResponse, dependencies=[Depends(verify_internal_api_key)])
-def predict_intake(request: IntakeRequest):
+def predict_intake(request: IntakeRequest, background_tasks: BackgroundTasks):
     try:
         result = intake_predictor.predict(request.text)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    save_prediction("intake", request.model_dump(), result.model_dump())
+    # Stored after the response is sent, so a slow database never delays predictions.
+    background_tasks.add_task(save_prediction, "intake", request.model_dump(), result.model_dump())
     return result
 
 
@@ -107,12 +111,13 @@ def predict_intake(request: IntakeRequest):
     response_model=DeadlineExtractionResponse,
     dependencies=[Depends(verify_internal_api_key)],
 )
-def predict_deadline_extraction(request: DeadlineTextRequest):
+def predict_deadline_extraction(request: DeadlineTextRequest, background_tasks: BackgroundTasks):
     try:
         result = extraction_service.extract(request.text, request.documentName)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    save_prediction("deadline_extraction", request.model_dump(), result.model_dump())
+    # Stored after the response is sent, so a slow database never delays predictions.
+    background_tasks.add_task(save_prediction, "deadline_extraction", request.model_dump(), result.model_dump())
     return result
 
 
@@ -121,7 +126,7 @@ def predict_deadline_extraction(request: DeadlineTextRequest):
     response_model=DeadlineExtractionResponse,
     dependencies=[Depends(verify_internal_api_key)],
 )
-async def predict_document_deadlines(file: UploadFile = File(...)):
+async def predict_document_deadlines(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
     data = await file.read()
     if len(data) > 15 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="File too large. Maximum size is 15 MB.")
@@ -143,11 +148,12 @@ async def predict_document_deadlines(file: UploadFile = File(...)):
     payload["extractionMethod"] = ocr_result["extractionMethod"]
     payload["characterCount"] = ocr_result["characterCount"]
     payload["estimatedPages"] = ocr_result["estimatedPages"]
-    save_prediction("document_deadlines", {"filename": file.filename}, payload)
+    # Stored after the response is sent, so a slow database never delays predictions.
+    background_tasks.add_task(save_prediction, "document_deadlines", {"filename": file.filename}, payload)
     return DeadlineExtractionResponse(**payload)
 
 
 @app.post("/feedback/outcome", dependencies=[Depends(verify_internal_api_key)])
-def feedback_outcome(feedback: OutcomeFeedback):
-    save_outcome_feedback(feedback.model_dump())
+def feedback_outcome(feedback: OutcomeFeedback, background_tasks: BackgroundTasks):
+    background_tasks.add_task(save_outcome_feedback, feedback.model_dump())
     return {"status": "recorded"}

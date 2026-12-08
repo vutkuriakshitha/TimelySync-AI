@@ -7,7 +7,6 @@ to the classic pipeline when the LLM fails.
 
 import json
 import sys
-import types
 import unittest
 from datetime import date
 from unittest import mock
@@ -169,17 +168,18 @@ class ServiceFallbackTests(unittest.TestCase):
     """extraction_service falls back to the classic pipeline instead of failing."""
 
     def setUp(self):
-        self.classic = types.ModuleType("app.ml.deadline_extractor")
-        self.classic.extract_deadlines = mock.Mock(return_value="CLASSIC")
-        sys.modules.pop("app.ml.extraction_service", None)
-        patcher = mock.patch.dict(sys.modules, {"app.ml.deadline_extractor": self.classic})
+        # Patch the classic extractor on the module object that extraction_service
+        # actually uses. (Swapping entries in sys.modules was unreliable: when other
+        # test files had already imported the app, the service kept pointing at the
+        # real extractor and these tests failed only in a full run.)
+        from app.ml import extraction_service
+
+        self.service = extraction_service
+        patcher = mock.patch.object(
+            extraction_service.deadline_extractor, "extract_deadlines", return_value="CLASSIC"
+        )
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.addCleanup(sys.modules.pop, "app.ml.extraction_service", None)
-        import app.ml as ml_pkg
-        ml_pkg.deadline_extractor = self.classic
-        from app.ml import extraction_service
-        self.service = extraction_service
 
     def test_uses_classic_when_llm_disabled(self):
         with mock.patch.dict("os.environ", {}, clear=True):
@@ -188,7 +188,7 @@ class ServiceFallbackTests(unittest.TestCase):
     def test_uses_classic_when_llm_fails(self):
         env = {"LLM_PROVIDER": "gemini", "LLM_API_KEY": "k"}
         with mock.patch.dict("os.environ", env, clear=True), mock.patch.object(
-            llm_extractor, "extract_with_llm", side_effect=LlmError("429")
+            self.service.llm_extractor, "extract_with_llm", side_effect=LlmError("429")
         ):
             self.assertEqual(self.service.extract("text"), "CLASSIC")
 
@@ -196,7 +196,7 @@ class ServiceFallbackTests(unittest.TestCase):
         env = {"LLM_PROVIDER": "gemini", "LLM_API_KEY": "k"}
         empty = mock.Mock(totalDeadlines=0)
         with mock.patch.dict("os.environ", env, clear=True), mock.patch.object(
-            llm_extractor, "extract_with_llm", return_value=empty
+            self.service.llm_extractor, "extract_with_llm", return_value=empty
         ):
             self.assertEqual(self.service.extract("text"), "CLASSIC")
 
@@ -204,7 +204,7 @@ class ServiceFallbackTests(unittest.TestCase):
         env = {"LLM_PROVIDER": "gemini", "LLM_API_KEY": "k"}
         good = mock.Mock(totalDeadlines=2)
         with mock.patch.dict("os.environ", env, clear=True), mock.patch.object(
-            llm_extractor, "extract_with_llm", return_value=good
+            self.service.llm_extractor, "extract_with_llm", return_value=good
         ):
             self.assertIs(self.service.extract("text"), good)
 
