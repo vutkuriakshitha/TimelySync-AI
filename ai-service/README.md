@@ -50,10 +50,10 @@ copy .env.example .env        # then edit MONGODB_URI / AI_INTERNAL_API_KEY
 python -m app.training.train_all
 
 # Start the API
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8010
 ```
 
-Verify it's up: `GET http://localhost:8000/health` -> `{"status": "ok", "modelsReady": true}`
+Verify it's up: `GET http://localhost:8010/health` -> `{"status": "ok", "modelsReady": true}`
 
 ## Retraining
 

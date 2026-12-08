@@ -59,7 +59,7 @@ public class AiClientService {
     @Autowired
     private PredictionHistoryRepository predictionHistoryRepository;
 
-    @Value("${timelysync.ai.serviceUrl:http://localhost:8000}")
+    @Value("${timelysync.ai.serviceUrl:http://localhost:8010}")
     private String aiServiceUrl;
 
     @Value("${timelysync.ai.internalApiKey:}")
