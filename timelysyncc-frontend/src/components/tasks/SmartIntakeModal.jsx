@@ -12,6 +12,7 @@ import {
 } from "react-bootstrap";
 import { Sparkles, Upload, FileText } from "lucide-react";
 import aiService from "../../services/aiService";
+import ModelSourceNote from "../common/ModelSourceNote";
 
 const CATEGORY_LABELS = {
   ACADEMIC: "Academic",
@@ -259,7 +260,7 @@ const SmartIntakeModal = ({ show, onHide, onApply }) => {
       </Modal.Header>
       <Modal.Body>
         <p className="text-muted small">
-          Paste OCR text or upload a PDF/image notice. Our ML models extract every
+          Paste OCR text or upload a PDF/image notice. AI extracts every
           important date, classify its purpose, and suggest one task per deadline. Use{" "}
           <strong>Create All Tasks</strong> when a notice has multiple due dates.
         </p>
@@ -338,6 +339,7 @@ const SmartIntakeModal = ({ show, onHide, onApply }) => {
                     : ""}
                 </span>
               )}
+              <ModelSourceNote modelVersion={deadlineResult.modelVersion} className="mt-1" />
             </Alert>
 
             {deadlineResult.dateRanges?.length > 0 && (
