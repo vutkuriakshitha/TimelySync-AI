@@ -28,7 +28,7 @@ You already have `timelysync-api` and `timelysync-ai` from `render.yaml`.
 - `LOG_LEVEL` = `INFO`
 - `LLM_PROVIDER` = `gemini` (or `openai` for Groq / any OpenAI-compatible API)
 - `LLM_API_KEY` = your key (free key from [Google AI Studio](https://aistudio.google.com) for Gemini)
-- `LLM_MODEL` = `gemini-3.8-flash` (or any model id your provider offers)
+- `LLM_MODEL` = `gemini-3.6-flash` (or any model id your provider offers)
 - `LLM_BASE_URL` = only for `openai`, e.g. `https://api.groq.com/openai/v1`
 
 Without `LLM_API_KEY` the AI service still works using only the built-in ML pipeline, but it

@@ -119,7 +119,7 @@ def main() -> int:
                 f"Register for the AI workshop on or before {future:%d %B %Y}. "
                 f"Workshop on {future + timedelta(days=3):%d %B %Y}.")
             dialog.get_by_role("button", name="Extract Deadlines with AI").click(timeout=30000)
-            dialog.get_by_text("Classic ML pipeline").or_(dialog.get_by_text("Read by LLM")).first.wait_for(timeout=60000)
+            dialog.get_by_text("Classic ML pipeline").or_(dialog.get_by_text("Read by LLM")).first.wait_for(timeout=120000)
 
         def dashboard_impact():
             page.goto(f"{WEB}/dashboard")

@@ -29,6 +29,7 @@ import json
 import logging
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -113,7 +114,7 @@ def load_config() -> LlmConfig:
     if provider in ("groq", "openrouter", "openai-compatible"):
         provider = "openai"
     defaults = {
-        "gemini": ("gemini-3.8-flash", ""),
+        "gemini": ("gemini-3.6-flash", ""),
         "openai": ("", "https://api.groq.com/openai/v1"),
     }
     default_model, default_url = defaults.get(provider, ("", ""))
@@ -123,7 +124,7 @@ def load_config() -> LlmConfig:
         # "or" so an empty variable (e.g. an unset CI secret) still gets the default
         model=(os.getenv("LLM_MODEL") or default_model).strip(),
         base_url=(os.getenv("LLM_BASE_URL") or default_url).strip().rstrip("/"),
-        timeout_s=float(os.getenv("LLM_TIMEOUT_S", "45")),
+        timeout_s=float(os.getenv("LLM_TIMEOUT_S", "25")),
     )
 
 
@@ -131,7 +132,21 @@ class LlmError(RuntimeError):
     """Raised when the provider call fails (network, quota, bad response)."""
 
 
+RETRY_STATUS = {429, 500, 502, 503}
+
+
 def _post_json(url: str, payload: dict, headers: dict, timeout_s: float) -> dict:
+    """POST JSON; retries once after a short pause when the provider is busy."""
+    try:
+        return _post_json_once(url, payload, headers, timeout_s)
+    except LlmError as exc:
+        if getattr(exc, "status", None) not in RETRY_STATUS:
+            raise
+        time.sleep(2)
+        return _post_json_once(url, payload, headers, timeout_s)
+
+
+def _post_json_once(url: str, payload: dict, headers: dict, timeout_s: float) -> dict:
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -143,7 +158,9 @@ def _post_json(url: str, payload: dict, headers: dict, timeout_s: float) -> dict
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:300]
-        raise LlmError(f"LLM HTTP {exc.code}: {detail}") from exc
+        err = LlmError(f"LLM HTTP {exc.code}: {detail}")
+        err.status = exc.code
+        raise err from exc
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         raise LlmError(f"LLM request failed: {exc}") from exc
 

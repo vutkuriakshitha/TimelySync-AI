@@ -164,6 +164,33 @@ class LlmExtractorTests(unittest.TestCase):
             self.assertFalse(llm_extractor.load_config().enabled)
 
 
+class RetryTests(unittest.TestCase):
+    def _busy(self, code):
+        err = LlmError(f"LLM HTTP {code}: busy")
+        err.status = code
+        return err
+
+    def test_busy_provider_is_retried_once(self):
+        calls = [self._busy(503), {"ok": True}]
+
+        def fake(*_args):
+            result = calls.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        with mock.patch.object(llm_extractor, "_post_json_once", side_effect=fake), \
+                mock.patch.object(llm_extractor.time, "sleep"):
+            self.assertEqual(llm_extractor._post_json("u", {}, {}, 1), {"ok": True})
+
+    def test_bad_key_is_not_retried(self):
+        with mock.patch.object(llm_extractor, "_post_json_once",
+                               side_effect=self._busy(401)) as once:
+            with self.assertRaises(LlmError):
+                llm_extractor._post_json("u", {}, {}, 1)
+        self.assertEqual(once.call_count, 1)
+
+
 class ServiceFallbackTests(unittest.TestCase):
     """extraction_service falls back to the classic pipeline instead of failing."""
 
