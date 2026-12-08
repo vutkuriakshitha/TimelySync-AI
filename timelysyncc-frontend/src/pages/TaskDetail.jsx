@@ -700,7 +700,7 @@ const TaskDetail = () => {
         show={showPostAnalysis}
         onHide={() => setShowPostAnalysis(false)}
         analysis={task?.postAnalysis}
-        taskTitle={task?.title}
+        task={task}
       />
     </Container>
   );

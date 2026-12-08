@@ -162,6 +162,10 @@ public class TaskService {
             if (daysLate < 1) daysLate = 1;
         }
 
+        // The user's track record *before* this task, used as model features.
+        double completionRate = getUserCompletionRate(user);
+        double onTimeRate = getUserOnTimeRate(user);
+
         task.setStatus("COMPLETED");
         task.setCompletedAt(now);
         task.setUpdatedAt(now);
@@ -172,11 +176,11 @@ public class TaskService {
             task.setProofUrl(fileStorageService.toPublicUrl(storedName));
         }
 
-        task.setPostAnalysis(aiClientService.predictPostAnalysis(task, onTime, daysLate));
+        task.setPostAnalysis(aiClientService.predictPostAnalysis(task, onTime, daysLate, completionRate, onTimeRate));
 
         Task saved = taskRepository.save(task);
 
-        aiClientService.sendOutcomeFeedback(saved, onTime, daysLate);
+        aiClientService.sendOutcomeFeedback(saved, onTime, daysLate, completionRate, onTimeRate);
         userStatsService.recordTaskCompletion(user, onTime);
         notificationService.createNotification(user.getId(), "task_completed",
                 "Task \"" + saved.getTitle() + "\" marked as completed" + (onTime ? " on time!" : "."));

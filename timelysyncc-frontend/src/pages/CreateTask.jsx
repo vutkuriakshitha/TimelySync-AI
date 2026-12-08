@@ -43,6 +43,7 @@ const CreateTask = () => {
 
   const [formData, setFormData] = useState({
     ...emptyForm,
+    title: searchParams.get("title") || "",
     category: searchParams.get("category") || "ACADEMIC",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);

@@ -121,8 +121,9 @@ public class AiClientService {
     }
 
     @SuppressWarnings("unchecked")
-    public PostAnalysis predictPostAnalysis(Task task, boolean completedOnTime, long daysLate) {
-        Map<String, Object> input = buildTaskFeatures(task, 0.7, 0.6);
+    public PostAnalysis predictPostAnalysis(Task task, boolean completedOnTime, long daysLate,
+                                            double userCompletionRate, double userOnTimeRate) {
+        Map<String, Object> input = buildTaskFeatures(task, userCompletionRate, userOnTimeRate);
         input.put("completedOnTime", completedOnTime);
         input.put("daysLate", daysLate);
         try {
@@ -258,9 +259,10 @@ public class AiClientService {
     }
 
     /** Sends the real outcome of a completed task back to the ML service so it can be used for future retraining. */
-    public void sendOutcomeFeedback(Task task, boolean completedOnTime, long daysLate) {
+    public void sendOutcomeFeedback(Task task, boolean completedOnTime, long daysLate,
+                                    double userCompletionRate, double userOnTimeRate) {
         try {
-            Map<String, Object> body = buildTaskFeatures(task, 0.7, 0.6);
+            Map<String, Object> body = buildTaskFeatures(task, userCompletionRate, userOnTimeRate);
             body.put("completedOnTime", completedOnTime);
             body.put("daysLate", daysLate);
             body.put("taskId", task.getId());
