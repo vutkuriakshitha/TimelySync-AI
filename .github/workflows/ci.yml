@@ -118,6 +118,10 @@ jobs:
         if: always()
         run: python e2e/screenshots.py
 
+      - name: Show AI service LLM messages
+        if: always()
+        run: grep -iE "llm|extraction engine" ai.log | tail -n 20 || echo "No LLM messages in ai.log"
+
       - name: Upload screenshots and logs
         if: always()
         uses: actions/upload-artifact@v4

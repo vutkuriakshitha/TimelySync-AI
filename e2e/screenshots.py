@@ -114,15 +114,16 @@ def main() -> int:
         def smart_intake():
             page.goto(f"{WEB}/create-task?smart=true")
             future = datetime.now() + timedelta(days=20)
-            page.locator("textarea").first.fill(
+            dialog = page.get_by_role("dialog")
+            dialog.locator("textarea").first.fill(
                 f"Register for the AI workshop on or before {future:%d %B %Y}. "
                 f"Workshop on {future + timedelta(days=3):%d %B %Y}.")
-            page.get_by_role("button", name="Extract Deadlines with AI").click()
-            page.get_by_text("Classic ML pipeline").or_(page.get_by_text("Read by LLM")).first.wait_for(timeout=60000)
+            dialog.get_by_role("button", name="Extract Deadlines with AI").click(timeout=30000)
+            dialog.get_by_text("Classic ML pipeline").or_(dialog.get_by_text("Read by LLM")).first.wait_for(timeout=60000)
 
         def dashboard_impact():
             page.goto(f"{WEB}/dashboard")
-            page.get_by_role("button", name="Impact").first.click(timeout=30000)
+            page.get_by_role("button", name="Impact", exact=True).first.click(timeout=30000)
             page.get_by_text("Severity level").wait_for(timeout=30000)
 
         step("impact-modal", impact)
