@@ -93,7 +93,8 @@ public class AiClientService {
             String modelVersion = (String) response.getOrDefault("modelVersion", "unknown");
 
             return new RiskAnalysis(probability, riskLevel, riskFactors, modelVersion);
-        } catch (RestClientException ex) {
+        } catch (RuntimeException ex) {
+            // RestClientException (service down) or a bad/unexpected response shape
             logger.warn("AI service unavailable for failure prediction, using fallback: {}", ex.getMessage());
             return fallbackRiskAnalysis(task);
         }
@@ -114,7 +115,8 @@ public class AiClientService {
                 consequences.add(new Consequence((String) c.get("description"), ((Number) c.get("probabilityPercent")).intValue()));
             }
             return new ImpactSimulation(severityLevel, task.getCategory(), consequences, modelVersion);
-        } catch (RestClientException ex) {
+        } catch (RuntimeException ex) {
+            // RestClientException (service down) or a bad/unexpected response shape
             logger.warn("AI service unavailable for impact prediction, using fallback: {}", ex.getMessage());
             return fallbackImpact(task);
         }
@@ -138,7 +140,8 @@ public class AiClientService {
                 causes.add(new Cause((String) c.get("type"), ((Number) c.get("percentage")).intValue(), (String) c.get("description")));
             }
             return new PostAnalysis(completedOnTime, daysLate, causes, recommendation, modelVersion);
-        } catch (RestClientException ex) {
+        } catch (RuntimeException ex) {
+            // RestClientException (service down) or a bad/unexpected response shape
             logger.warn("AI service unavailable for post-analysis, using fallback: {}", ex.getMessage());
             return fallbackPostAnalysis(completedOnTime, daysLate);
         }
@@ -158,7 +161,8 @@ public class AiClientService {
             history.setModelVersion((String) response.getOrDefault("modelVersion", "unknown"));
             predictionHistoryRepository.save(history);
             return response;
-        } catch (RestClientException ex) {
+        } catch (RuntimeException ex) {
+            // RestClientException (service down) or a bad/unexpected response shape
             logger.warn("AI service unavailable for smart intake, using fallback: {}", ex.getMessage());
             Map<String, Object> fallback = new HashMap<>();
             fallback.put("title", text.length() > 60 ? text.substring(0, 57) + "..." : text);
@@ -241,15 +245,14 @@ public class AiClientService {
             String detail = ex.getResponseBodyAsString();
             logger.warn("AI document extraction rejected ({}): {}", ex.getStatusCode(), detail);
             String message = "Could not process this document right now. Ensure it is a readable PDF or image.";
-            if (detail != null && detail.contains("\"detail\"")) {
-                // FastAPI: {"detail":"..."}
-                int start = detail.indexOf("\"detail\"");
-                int colon = detail.indexOf(':', start);
-                int q1 = detail.indexOf('"', colon + 1);
-                int q2 = detail.indexOf('"', q1 + 1);
-                if (q1 > 0 && q2 > q1) {
-                    message = detail.substring(q1 + 1, q2);
+            try {
+                // FastAPI errors look like {"detail": "..."}
+                com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(detail);
+                if (node != null && node.hasNonNull("detail") && node.get("detail").isTextual()) {
+                    message = node.get("detail").asText();
                 }
+            } catch (java.io.IOException | RuntimeException ignored) {
+                // keep the generic message
             }
             throw new com.timelysync.exception.BadRequestException(message);
         } catch (RestClientException ex) {

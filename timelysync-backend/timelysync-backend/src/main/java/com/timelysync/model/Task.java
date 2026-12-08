@@ -6,10 +6,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 @Document(collection = "tasks")
+@CompoundIndex(name = "status_dueDate", def = "{'status': 1, 'dueDate': 1}")
+@CompoundIndex(name = "userId_status", def = "{'userId': 1, 'status': 1}")
 public class Task {
 
     @Id

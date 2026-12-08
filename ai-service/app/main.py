@@ -42,6 +42,11 @@ app.add_middleware(
 
 @app.on_event("startup")
 def on_startup():
+    if not settings.internal_api_key:
+        logger.warning(
+            "AI_INTERNAL_API_KEY is not set: prediction endpoints are open to anyone. "
+            "Set it (and the same value on the backend) for any public deployment."
+        )
     if is_ready():
         logger.info("All ML model artifacts loaded successfully.")
     else:
