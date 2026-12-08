@@ -1,5 +1,6 @@
 package com.timelysync.model;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDateTime;
 
 import org.springframework.data.annotation.Id;
@@ -18,7 +19,7 @@ public class Notification {
     private String type;
     private String message;
     private Boolean read = false;
-    private LocalDateTime createdAt = LocalDateTime.now();
+    private LocalDateTime createdAt = TimeUtil.nowUtc();
     private String metadata;
 
     public Notification() {}
@@ -27,7 +28,7 @@ public class Notification {
         this.userId = userId;
         this.type = type;
         this.message = message;
-        this.createdAt = LocalDateTime.now();
+        this.createdAt = TimeUtil.nowUtc();
         this.read = false;
     }
 

@@ -1,5 +1,6 @@
 package com.timelysync.service;
 
+import com.timelysync.util.TimeUtil;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -76,7 +77,7 @@ public class AuthService {
         user.setName(request.getName().trim());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setRoles(List.of("ROLE_USER"));
-        user.setCreatedAt(LocalDateTime.now());
+        user.setCreatedAt(TimeUtil.nowUtc());
         userRepository.save(user);
 
         emailService.sendWelcomeEmail(user.getEmail(), user.getName());
@@ -130,7 +131,7 @@ public class AuthService {
         userRepository.findByEmail(normalized).ifPresent(user -> {
             String rawToken = generateSecureToken();
             user.setPasswordResetTokenHash(hashToken(rawToken));
-            user.setPasswordResetTokenExpiry(LocalDateTime.now().plusMinutes(RESET_TOKEN_VALID_MINUTES));
+            user.setPasswordResetTokenExpiry(TimeUtil.nowUtc().plusMinutes(RESET_TOKEN_VALID_MINUTES));
             userRepository.save(user);
             rawTokenHolder[0] = rawToken;
         });
@@ -175,7 +176,7 @@ public class AuthService {
         User user = userRepository.findByPasswordResetTokenHash(tokenHash)
                 .orElseThrow(() -> new BadRequestException("Invalid or expired reset token"));
 
-        if (user.getPasswordResetTokenExpiry() == null || user.getPasswordResetTokenExpiry().isBefore(LocalDateTime.now())) {
+        if (user.getPasswordResetTokenExpiry() == null || user.getPasswordResetTokenExpiry().isBefore(TimeUtil.nowUtc())) {
             throw new BadRequestException("Invalid or expired reset token");
         }
 

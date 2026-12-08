@@ -1,5 +1,6 @@
 package com.timelysync.service;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -50,6 +51,7 @@ public class AiClientService {
 
     private static final Logger logger = LoggerFactory.getLogger(AiClientService.class);
     private static final String FALLBACK_MODEL_VERSION = "fallback-v1";
+    public static final String OVERDUE_MODEL_VERSION = "overdue-rule-v1";
 
     @Autowired
     private RestTemplate restTemplate;
@@ -74,6 +76,12 @@ public class AiClientService {
 
     @SuppressWarnings("unchecked")
     public RiskAnalysis predictFailureRisk(Task task, double userCompletionRate, double userOnTimeRate) {
+        // An active task whose deadline has already passed has, by definition, been
+        // missed. The model was only trained on deadlines up to a day in the past, so
+        // asking it would give a meaningless (often lower) score.
+        if (task.getDueDate() != null && task.getDueDate().isBefore(TimeUtil.nowUtc())) {
+            return new RiskAnalysis(100, "CRITICAL", List.of("Deadline has passed"), OVERDUE_MODEL_VERSION);
+        }
         Map<String, Object> input = buildTaskFeatures(task, userCompletionRate, userOnTimeRate);
         try {
             Map<String, Object> response = post("/predict/failure", input);
@@ -92,8 +100,8 @@ public class AiClientService {
     }
 
     @SuppressWarnings("unchecked")
-    public ImpactSimulation predictImpact(Task task) {
-        Map<String, Object> input = buildTaskFeatures(task, 0.7, 0.6);
+    public ImpactSimulation predictImpact(Task task, double userCompletionRate, double userOnTimeRate) {
+        Map<String, Object> input = buildTaskFeatures(task, userCompletionRate, userOnTimeRate);
         try {
             Map<String, Object> response = post("/predict/impact", input);
             logPrediction(task, "impact", input, response);
@@ -264,6 +272,10 @@ public class AiClientService {
         }
     }
 
+    public static boolean isFallback(RiskAnalysis risk) {
+        return risk == null || FALLBACK_MODEL_VERSION.equals(risk.getModelVersion());
+    }
+
     private Map<String, Object> post(String path, Map<String, Object> body) {
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers());
         @SuppressWarnings("unchecked")
@@ -288,7 +300,7 @@ public class AiClientService {
     private Map<String, Object> buildTaskFeatures(Task task, double userCompletionRate, double userOnTimeRate) {
         Map<String, Object> features = new HashMap<>();
         long daysUntilDue = task.getDueDate() != null
-                ? ChronoUnit.HOURS.between(LocalDateTime.now(), task.getDueDate())
+                ? ChronoUnit.HOURS.between(TimeUtil.nowUtc(), task.getDueDate())
                 : 72;
         features.put("hoursUntilDue", daysUntilDue);
         features.put("priority", nullToDefault(task.getPriority(), "MEDIUM"));
@@ -297,7 +309,7 @@ public class AiClientService {
         features.put("effort", nullToDefault(task.getEffort(), "MEDIUM"));
         features.put("userCompletionRate", userCompletionRate);
         features.put("userOnTimeRate", userOnTimeRate);
-        features.put("riskScoreAtCreation", task.getRiskAnalysis() != null ? task.getRiskAnalysis().getRiskScore() : 0);
+        features.put("riskScoreAtCreation", task.getRiskScoreAtCreation() != null ? task.getRiskScoreAtCreation() : 0);
         return features;
     }
 
@@ -313,7 +325,7 @@ public class AiClientService {
 
     private RiskAnalysis fallbackRiskAnalysis(Task task) {
         int score = 30;
-        long hours = task.getDueDate() != null ? ChronoUnit.HOURS.between(LocalDateTime.now(), task.getDueDate()) : 999;
+        long hours = task.getDueDate() != null ? ChronoUnit.HOURS.between(TimeUtil.nowUtc(), task.getDueDate()) : 999;
         if (hours < 24) score += 40;
         else if (hours < 72) score += 20;
         if ("HIGH".equalsIgnoreCase(task.getPriority())) score += 25;

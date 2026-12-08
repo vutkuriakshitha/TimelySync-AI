@@ -1,5 +1,6 @@
 package com.timelysync.model;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDateTime;
 import java.util.Map;
 
@@ -29,7 +30,7 @@ public class PredictionHistory {
     private Map<String, Object> inputFeatures;
     private Map<String, Object> output;
     private String modelVersion;
-    private LocalDateTime createdAt = LocalDateTime.now();
+    private LocalDateTime createdAt = TimeUtil.nowUtc();
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }

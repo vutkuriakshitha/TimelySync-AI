@@ -34,8 +34,7 @@ const taskService = {
   deleteSubtask: (taskId, subtaskId) =>
     api.delete(`/tasks/${taskId}/subtasks/${subtaskId}`),
 
-  getImpactSimulation: (taskId, scenario = "miss") =>
-    api.get(`/tasks/${taskId}/impact-simulation`, { params: { scenario } }),
+  getImpactSimulation: (taskId) => api.get(`/tasks/${taskId}/impact-simulation`),
 };
 
 export default taskService;

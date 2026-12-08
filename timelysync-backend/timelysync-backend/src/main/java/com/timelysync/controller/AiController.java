@@ -45,6 +45,9 @@ public class AiController {
 
     @GetMapping("/failure-predictions")
     public ResponseEntity<List<Map<String, Object>>> getFailurePredictions(@AuthenticationPrincipal UserDetailsImpl userDetails) {
+        // Bring any score older than an hour up to date first (the hosting tier
+        // sleeps, so the hourly RiskRefreshJob may not have run).
+        taskService.refreshStaleRisk(userDetails.getUser());
         List<Task> tasks = taskService.getAllUserTasks(userDetails.getUser());
         List<Map<String, Object>> predictions = new ArrayList<>();
 
@@ -62,6 +65,7 @@ public class AiController {
             prediction.put("riskLevel", task.getRiskAnalysis().getRiskLevel());
             prediction.put("riskFactors", task.getRiskAnalysis().getRiskFactors());
             prediction.put("modelVersion", task.getRiskAnalysis().getModelVersion());
+            prediction.put("computedAt", task.getRiskAnalysis().getComputedAt());
             predictions.add(prediction);
         }
 

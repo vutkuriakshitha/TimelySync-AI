@@ -103,8 +103,7 @@ public class TaskController {
 
     @GetMapping("/{id}/impact-simulation")
     public ResponseEntity<?> simulateImpact(@PathVariable String id,
-                                             @RequestParam(defaultValue = "miss") String scenario,
                                              @AuthenticationPrincipal UserDetailsImpl userDetails) {
-        return ResponseEntity.ok(taskService.simulateImpact(id, scenario, userDetails.getUser()));
+        return ResponseEntity.ok(taskService.simulateImpact(id, userDetails.getUser()));
     }
 }

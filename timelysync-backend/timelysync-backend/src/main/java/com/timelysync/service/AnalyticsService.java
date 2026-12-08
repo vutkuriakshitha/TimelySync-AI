@@ -1,5 +1,6 @@
 package com.timelysync.service;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDate;
 import java.time.temporal.WeekFields;
 import java.util.LinkedHashMap;
@@ -35,7 +36,7 @@ public class AnalyticsService {
         List<Task> completed = allTasks.stream().filter(t -> "COMPLETED".equals(t.getStatus())).toList();
         List<Task> active = allTasks.stream().filter(t -> "ACTIVE".equals(t.getStatus())).toList();
         List<Task> overdue = active.stream()
-                .filter(t -> t.getDueDate() != null && t.getDueDate().isBefore(java.time.LocalDateTime.now()))
+                .filter(t -> t.getDueDate() != null && t.getDueDate().isBefore(TimeUtil.nowUtc()))
                 .toList();
 
         dto.setCompletedTasks(completed.size());
@@ -57,7 +58,7 @@ public class AnalyticsService {
 
     private List<Map<String, Object>> buildWeeklyCompletion(List<Task> completed) {
         WeekFields weekFields = WeekFields.of(Locale.getDefault());
-        LocalDate today = LocalDate.now();
+        LocalDate today = TimeUtil.todayUtc();
 
         Map<Integer, Long> countsByWeekOffset = new LinkedHashMap<>();
         for (int i = 5; i >= 0; i--) {

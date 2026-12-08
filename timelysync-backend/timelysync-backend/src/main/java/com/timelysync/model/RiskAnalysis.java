@@ -1,5 +1,6 @@
 package com.timelysync.model;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -18,7 +19,7 @@ public class RiskAnalysis {
         this.riskLevel = riskLevel;
         this.riskFactors = riskFactors;
         this.modelVersion = modelVersion;
-        this.computedAt = LocalDateTime.now();
+        this.computedAt = TimeUtil.nowUtc();
     }
 
     public Integer getRiskScore() { return riskScore; }

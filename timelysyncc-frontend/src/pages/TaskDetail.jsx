@@ -36,6 +36,16 @@ import {
 import { TaskContext } from "../context/TaskContext";
 import ImpactSimulationModal from "../components/tasks/ImpactSimulationModal";
 import PostAnalysisModal from "../components/tasks/PostAnalysisModal";
+import ModelSourceNote from "../components/common/ModelSourceNote";
+
+const timeAgo = (iso) => {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+};
 
 const TaskDetail = () => {
   const { id } = useParams();
@@ -370,8 +380,8 @@ const TaskDetail = () => {
             </Card.Body>
           </Card>
 
-          {/* Impact Simulation */}
-          {task.impactSimulation && (
+          {/* Impact Simulation (AI) */}
+          {task.status === "ACTIVE" && (
             <Card className="shadow-sm mb-4 border-warning">
               <Card.Header className="bg-warning text-white">
                 <div className="d-flex align-items-center gap-2">
@@ -381,13 +391,15 @@ const TaskDetail = () => {
               </Card.Header>
               <Card.Body>
                 <p className="small text-muted mb-3">
-                  If you miss this deadline, here's what could happen:
+                  {task.impactSimulation
+                    ? "Last prediction of what could happen if you miss this deadline:"
+                    : "See what the impact model predicts if you miss this deadline."}
                 </p>
-                {task.impactSimulation.consequences?.map((cons, idx) => (
+                {task.impactSimulation?.consequences?.map((cons, idx) => (
                   <div key={idx} className="mb-2">
-                    <div className="d-flex justify-content-between small mb-1">
+                    <div className="d-flex justify-content-between small mb-1 gap-2">
                       <span>{cons.description}</span>
-                      <span className="text-danger">{cons.probabilityPercent}% probability</span>
+                      <span className="text-danger text-nowrap">{cons.probabilityPercent}% likely</span>
                     </div>
                     <ProgressBar now={cons.probabilityPercent} variant="danger" style={{ height: "4px" }} />
                   </div>
@@ -398,7 +410,7 @@ const TaskDetail = () => {
                   className="mt-3"
                   onClick={() => setShowImpactModal(true)}
                 >
-                  View Full Impact Analysis →
+                  {task.impactSimulation ? "Run Impact Simulation Again →" : "Run Impact Simulation →"}
                 </Button>
               </Card.Body>
             </Card>
@@ -435,6 +447,13 @@ const TaskDetail = () => {
                         <li key={idx}>{factor}</li>
                       ))}
                     </ul>
+                  </div>
+                )}
+
+                <ModelSourceNote modelVersion={task.riskAnalysis.modelVersion} className="mb-2" />
+                {task.riskAnalysis.computedAt && (
+                  <div className="small text-muted mb-3">
+                    Updated {timeAgo(task.riskAnalysis.computedAt)}
                   </div>
                 )}
 

@@ -1,5 +1,6 @@
 package com.timelysync.service;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -17,6 +18,8 @@ import org.springframework.web.multipart.MultipartFile;
 import com.timelysync.exception.BadRequestException;
 import com.timelysync.exception.ForbiddenActionException;
 import com.timelysync.exception.ResourceNotFoundException;
+import com.timelysync.model.ImpactSimulation;
+import com.timelysync.model.RiskAnalysis;
 import com.timelysync.model.Subtask;
 import com.timelysync.model.Task;
 import com.timelysync.model.User;
@@ -109,8 +112,8 @@ public class TaskService {
         task.setNotes(request.getNotes());
         task.setLocation(request.getLocation());
         task.setStatus("ACTIVE");
-        task.setCreatedAt(LocalDateTime.now());
-        task.setUpdatedAt(LocalDateTime.now());
+        task.setCreatedAt(TimeUtil.nowUtc());
+        task.setUpdatedAt(TimeUtil.nowUtc());
 
         Task saved = taskRepository.save(task);
         computeAndAttachRisk(saved, user);
@@ -131,7 +134,7 @@ public class TaskService {
         task.setTags(request.getTags() != null ? request.getTags() : task.getTags());
         task.setNotes(request.getNotes());
         task.setLocation(request.getLocation());
-        task.setUpdatedAt(LocalDateTime.now());
+        task.setUpdatedAt(TimeUtil.nowUtc());
 
         Task saved = taskRepository.save(task);
         if ("ACTIVE".equals(saved.getStatus())) {
@@ -151,7 +154,7 @@ public class TaskService {
             throw new BadRequestException("Task is already completed");
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = TimeUtil.nowUtc();
         boolean onTime = task.getDueDate() == null || !now.isAfter(task.getDueDate());
         long daysLate = 0;
         if (!onTime) {
@@ -185,7 +188,7 @@ public class TaskService {
         Task task = getTaskById(taskId, user);
         Subtask subtask = new Subtask(request.getTitle().trim(), request.getDueDate());
         task.getSubtasks().add(subtask);
-        task.setUpdatedAt(LocalDateTime.now());
+        task.setUpdatedAt(TimeUtil.nowUtc());
         return taskRepository.save(task);
     }
 
@@ -196,7 +199,7 @@ public class TaskService {
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Subtask not found"));
         subtask.setCompleted(!subtask.isCompleted());
-        task.setUpdatedAt(LocalDateTime.now());
+        task.setUpdatedAt(TimeUtil.nowUtc());
         return taskRepository.save(task);
     }
 
@@ -206,17 +209,25 @@ public class TaskService {
         if (!removed) {
             throw new ResourceNotFoundException("Subtask not found");
         }
-        task.setUpdatedAt(LocalDateTime.now());
+        task.setUpdatedAt(TimeUtil.nowUtc());
         return taskRepository.save(task);
     }
 
-    public java.util.Map<String, Object> simulateImpact(String taskId, String scenario, User user) {
+    /**
+     * Runs the impact model for one task using the user's real completion history,
+     * stores the result on the task (so Task Detail can show the last prediction),
+     * and returns it to the caller.
+     */
+    public java.util.Map<String, Object> simulateImpact(String taskId, User user) {
         Task task = getTaskById(taskId, user);
-        var impact = aiClientService.predictImpact(task);
+        ImpactSimulation impact = aiClientService.predictImpact(task,
+                getUserCompletionRate(user), getUserOnTimeRate(user));
+        task.setImpactSimulation(impact);
+        taskRepository.save(task);
+
         java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
         result.put("taskId", task.getId());
         result.put("title", task.getTitle());
-        result.put("scenario", scenario);
         result.put("severityLevel", impact.getSeverityLevel());
         result.put("category", impact.getCategory());
         result.put("consequences", impact.getConsequences());
@@ -224,11 +235,61 @@ public class TaskService {
         return result;
     }
 
+    /** Risk older than this is recalculated, because hours-until-due has changed. */
+    private static final long RISK_MAX_AGE_MINUTES = 60;
+
     public void computeAndAttachRisk(Task task, User user) {
-        double completionRate = getUserCompletionRate(user);
-        double onTimeRate = getUserOnTimeRate(user);
+        computeAndAttachRisk(task, getUserCompletionRate(user), getUserOnTimeRate(user));
+    }
+
+    private void computeAndAttachRisk(Task task, double completionRate, double onTimeRate) {
+        if (task.getRiskScoreAtCreation() == null) {
+            // First prediction for this task: compute the baseline once and freeze it.
+            RiskAnalysis baseline = aiClientService.predictFailureRisk(task, completionRate, onTimeRate);
+            if (!AiClientService.isFallback(baseline)
+                    && !AiClientService.OVERDUE_MODEL_VERSION.equals(baseline.getModelVersion())) {
+                task.setRiskScoreAtCreation(baseline.getRiskScore());
+            } else {
+                task.setRiskAnalysis(baseline);
+                taskRepository.save(task);
+                return;
+            }
+        }
         task.setRiskAnalysis(aiClientService.predictFailureRisk(task, completionRate, onTimeRate));
         taskRepository.save(task);
+    }
+
+    /**
+     * Recalculates failure risk for a user's active tasks whose score is missing or
+     * older than an hour, so the score rises as a deadline gets closer. Called by
+     * the hourly RiskRefreshJob and when the dashboard asks for predictions (the
+     * free hosting tier sleeps, so the job alone can't be relied on).
+     */
+    public int refreshStaleRisk(User user) {
+        List<Task> active = taskRepository.findByUserIdAndStatus(user.getId(), "ACTIVE");
+        LocalDateTime cutoff = TimeUtil.nowUtc().minusMinutes(RISK_MAX_AGE_MINUTES);
+        double completionRate = -1;
+        double onTimeRate = -1;
+        int refreshed = 0;
+        for (Task task : active) {
+            if (task.getDueDate() == null || !isRiskStale(task, cutoff)) continue;
+            if (completionRate < 0) {
+                completionRate = getUserCompletionRate(user);
+                onTimeRate = getUserOnTimeRate(user);
+            }
+            computeAndAttachRisk(task, completionRate, onTimeRate);
+            refreshed++;
+        }
+        return refreshed;
+    }
+
+    private boolean isRiskStale(Task task, LocalDateTime cutoff) {
+        RiskAnalysis risk = task.getRiskAnalysis();
+        if (risk == null || risk.getComputedAt() == null) return true;
+        if (AiClientService.OVERDUE_MODEL_VERSION.equals(risk.getModelVersion())) return false;
+        if (task.getDueDate().isBefore(TimeUtil.nowUtc())) return true; // just became overdue
+        if (AiClientService.isFallback(risk)) return true;               // AI is back: replace estimate
+        return risk.getComputedAt().isBefore(cutoff);
     }
 
     public double getUserCompletionRate(User user) {

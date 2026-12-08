@@ -1,5 +1,6 @@
 package com.timelysync.model;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,8 +37,8 @@ public class Task {
     private String effort;
 
     private LocalDateTime dueDate;
-    private LocalDateTime createdAt = LocalDateTime.now();
-    private LocalDateTime updatedAt = LocalDateTime.now();
+    private LocalDateTime createdAt = TimeUtil.nowUtc();
+    private LocalDateTime updatedAt = TimeUtil.nowUtc();
     private LocalDateTime completedAt;
 
     private List<String> tags = new ArrayList<>();
@@ -50,6 +51,13 @@ public class Task {
     private String proofUrl;
 
     private RiskAnalysis riskAnalysis;
+
+    /**
+     * The task's first predicted failure risk, saved once and never changed. The
+     * failure model uses it as an input feature, so it must stay fixed; feeding the
+     * latest prediction back in made the score climb on every edit.
+     */
+    private Integer riskScoreAtCreation;
     private ImpactSimulation impactSimulation;
     private PostAnalysis postAnalysis;
 
@@ -114,6 +122,9 @@ public class Task {
 
     public RiskAnalysis getRiskAnalysis() { return riskAnalysis; }
     public void setRiskAnalysis(RiskAnalysis riskAnalysis) { this.riskAnalysis = riskAnalysis; }
+
+    public Integer getRiskScoreAtCreation() { return riskScoreAtCreation; }
+    public void setRiskScoreAtCreation(Integer riskScoreAtCreation) { this.riskScoreAtCreation = riskScoreAtCreation; }
 
     public ImpactSimulation getImpactSimulation() { return impactSimulation; }
     public void setImpactSimulation(ImpactSimulation impactSimulation) { this.impactSimulation = impactSimulation; }
