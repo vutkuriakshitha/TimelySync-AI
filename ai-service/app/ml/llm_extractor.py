@@ -120,8 +120,9 @@ def load_config() -> LlmConfig:
     return LlmConfig(
         provider=provider,
         api_key=os.getenv("LLM_API_KEY", "").strip(),
-        model=os.getenv("LLM_MODEL", default_model).strip(),
-        base_url=os.getenv("LLM_BASE_URL", default_url).strip().rstrip("/"),
+        # "or" so an empty variable (e.g. an unset CI secret) still gets the default
+        model=(os.getenv("LLM_MODEL") or default_model).strip(),
+        base_url=(os.getenv("LLM_BASE_URL") or default_url).strip().rstrip("/"),
         timeout_s=float(os.getenv("LLM_TIMEOUT_S", "45")),
     )
 
