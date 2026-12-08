@@ -28,7 +28,7 @@ You already have `timelysync-api` and `timelysync-ai` from `render.yaml`.
 - `LOG_LEVEL` = `INFO`
 - `LLM_PROVIDER` = `gemini` (or `openai` for Groq / any OpenAI-compatible API)
 - `LLM_API_KEY` = your key (free key from [Google AI Studio](https://aistudio.google.com) for Gemini)
-- `LLM_MODEL` = `gemini-3.8-flash` (or any model id your provider offers)
+- `LLM_MODEL` = `gemini-3.6-flash` (or any model id your provider offers)
 - `LLM_BASE_URL` = only for `openai`, e.g. `https://api.groq.com/openai/v1`
 
 Without `LLM_API_KEY` the AI service still works using only the built-in ML pipeline, but it
@@ -43,7 +43,7 @@ If the LLM is rate limited or down, uploads automatically fall back to the ML pi
 - `AI_SERVICE_URL` = `https://timelysync-ai.onrender.com`
 - `FRONTEND_URL` = `https://YOUR_APP.vercel.app` (set after Vercel deploy)
 - `CORS_ALLOWED_ORIGINS` = `https://YOUR_APP.vercel.app`
-- `ALLOW_IN_APP_RESET_FALLBACK` = `true`
+- `ALLOW_IN_APP_RESET_FALLBACK` = `false` (never `true` on a public site: it lets anyone reset any password)
 - `MAIL_ENABLED` = `false` (unless you configure SMTP)
 
 4. **Manual Deploy → Deploy latest commit** on AI, then API

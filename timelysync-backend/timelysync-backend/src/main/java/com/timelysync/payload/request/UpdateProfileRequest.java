@@ -19,4 +19,20 @@ public class UpdateProfileRequest {
 
     public String getAvatar() { return avatar; }
     public void setAvatar(String avatar) { this.avatar = avatar; }
+
+    private Boolean emailNotifications;
+    private Boolean inAppReminders;
+
+    @jakarta.validation.constraints.Min(value = 5, message = "Reminder must be at least 5 minutes before")
+    @jakarta.validation.constraints.Max(value = 10080, message = "Reminder can be at most 7 days before")
+    private Integer reminderLeadMinutes;
+
+    public Boolean getEmailNotifications() { return emailNotifications; }
+    public void setEmailNotifications(Boolean emailNotifications) { this.emailNotifications = emailNotifications; }
+
+    public Boolean getInAppReminders() { return inAppReminders; }
+    public void setInAppReminders(Boolean inAppReminders) { this.inAppReminders = inAppReminders; }
+
+    public Integer getReminderLeadMinutes() { return reminderLeadMinutes; }
+    public void setReminderLeadMinutes(Integer reminderLeadMinutes) { this.reminderLeadMinutes = reminderLeadMinutes; }
 }

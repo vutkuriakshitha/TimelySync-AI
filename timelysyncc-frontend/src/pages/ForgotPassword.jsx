@@ -31,7 +31,7 @@ const ForgotPassword = () => {
   const [resetting, setResetting] = useState(false);
 
   const canSubmitReset = useMemo(
-    () => Boolean(resetToken) && password.length >= 6 && password === confirmPassword,
+    () => Boolean(resetToken) && password.length >= 8 && password === confirmPassword,
     [resetToken, password, confirmPassword],
   );
 
@@ -99,8 +99,8 @@ const ForgotPassword = () => {
       setError("Passwords do not match");
       return;
     }
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters");
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters");
       return;
     }
 

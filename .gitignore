@@ -47,3 +47,4 @@ timelysync-backend/**/.mvn/wrapper/maven-wrapper.jar
 # Misc
 *.pem
 *.key
+e2e/screenshots/

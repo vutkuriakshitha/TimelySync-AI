@@ -36,6 +36,12 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                 String email = jwtUtils.getEmailFromJwtToken(jwt);
 
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+                // Reject tokens issued before the last password change/reset.
+                if (userDetails instanceof com.timelysync.security.UserDetailsImpl details
+                        && details.getUser().getTokenVersionOrZero() != jwtUtils.getTokenVersion(jwt)) {
+                    filterChain.doFilter(request, response);
+                    return;
+                }
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

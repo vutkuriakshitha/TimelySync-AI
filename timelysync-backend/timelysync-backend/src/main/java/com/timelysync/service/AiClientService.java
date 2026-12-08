@@ -1,5 +1,6 @@
 package com.timelysync.service;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -50,6 +51,7 @@ public class AiClientService {
 
     private static final Logger logger = LoggerFactory.getLogger(AiClientService.class);
     private static final String FALLBACK_MODEL_VERSION = "fallback-v1";
+    public static final String OVERDUE_MODEL_VERSION = "overdue-rule-v1";
 
     @Autowired
     private RestTemplate restTemplate;
@@ -57,7 +59,7 @@ public class AiClientService {
     @Autowired
     private PredictionHistoryRepository predictionHistoryRepository;
 
-    @Value("${timelysync.ai.serviceUrl:http://localhost:8000}")
+    @Value("${timelysync.ai.serviceUrl:http://localhost:8010}")
     private String aiServiceUrl;
 
     @Value("${timelysync.ai.internalApiKey:}")
@@ -74,6 +76,12 @@ public class AiClientService {
 
     @SuppressWarnings("unchecked")
     public RiskAnalysis predictFailureRisk(Task task, double userCompletionRate, double userOnTimeRate) {
+        // An active task whose deadline has already passed has, by definition, been
+        // missed. The model was only trained on deadlines up to a day in the past, so
+        // asking it would give a meaningless (often lower) score.
+        if (task.getDueDate() != null && task.getDueDate().isBefore(TimeUtil.nowUtc())) {
+            return new RiskAnalysis(100, "CRITICAL", List.of("Deadline has passed"), OVERDUE_MODEL_VERSION);
+        }
         Map<String, Object> input = buildTaskFeatures(task, userCompletionRate, userOnTimeRate);
         try {
             Map<String, Object> response = post("/predict/failure", input);
@@ -85,15 +93,16 @@ public class AiClientService {
             String modelVersion = (String) response.getOrDefault("modelVersion", "unknown");
 
             return new RiskAnalysis(probability, riskLevel, riskFactors, modelVersion);
-        } catch (RestClientException ex) {
+        } catch (RuntimeException ex) {
+            // RestClientException (service down) or a bad/unexpected response shape
             logger.warn("AI service unavailable for failure prediction, using fallback: {}", ex.getMessage());
             return fallbackRiskAnalysis(task);
         }
     }
 
     @SuppressWarnings("unchecked")
-    public ImpactSimulation predictImpact(Task task) {
-        Map<String, Object> input = buildTaskFeatures(task, 0.7, 0.6);
+    public ImpactSimulation predictImpact(Task task, double userCompletionRate, double userOnTimeRate) {
+        Map<String, Object> input = buildTaskFeatures(task, userCompletionRate, userOnTimeRate);
         try {
             Map<String, Object> response = post("/predict/impact", input);
             logPrediction(task, "impact", input, response);
@@ -106,15 +115,17 @@ public class AiClientService {
                 consequences.add(new Consequence((String) c.get("description"), ((Number) c.get("probabilityPercent")).intValue()));
             }
             return new ImpactSimulation(severityLevel, task.getCategory(), consequences, modelVersion);
-        } catch (RestClientException ex) {
+        } catch (RuntimeException ex) {
+            // RestClientException (service down) or a bad/unexpected response shape
             logger.warn("AI service unavailable for impact prediction, using fallback: {}", ex.getMessage());
             return fallbackImpact(task);
         }
     }
 
     @SuppressWarnings("unchecked")
-    public PostAnalysis predictPostAnalysis(Task task, boolean completedOnTime, long daysLate) {
-        Map<String, Object> input = buildTaskFeatures(task, 0.7, 0.6);
+    public PostAnalysis predictPostAnalysis(Task task, boolean completedOnTime, long daysLate,
+                                            double userCompletionRate, double userOnTimeRate) {
+        Map<String, Object> input = buildTaskFeatures(task, userCompletionRate, userOnTimeRate);
         input.put("completedOnTime", completedOnTime);
         input.put("daysLate", daysLate);
         try {
@@ -129,30 +140,33 @@ public class AiClientService {
                 causes.add(new Cause((String) c.get("type"), ((Number) c.get("percentage")).intValue(), (String) c.get("description")));
             }
             return new PostAnalysis(completedOnTime, daysLate, causes, recommendation, modelVersion);
-        } catch (RestClientException ex) {
+        } catch (RuntimeException ex) {
+            // RestClientException (service down) or a bad/unexpected response shape
             logger.warn("AI service unavailable for post-analysis, using fallback: {}", ex.getMessage());
             return fallbackPostAnalysis(completedOnTime, daysLate);
         }
     }
 
     @SuppressWarnings("unchecked")
-    public Map<String, Object> predictIntake(String text) {
+    public Map<String, Object> predictIntake(String text, String userId) {
         Map<String, Object> input = new HashMap<>();
         input.put("text", text);
         try {
             Map<String, Object> response = post("/predict/intake", input);
             PredictionHistory history = new PredictionHistory();
+            history.setUserId(userId);
             history.setPredictionType("intake");
             history.setInputFeatures(input);
             history.setOutput(response);
             history.setModelVersion((String) response.getOrDefault("modelVersion", "unknown"));
             predictionHistoryRepository.save(history);
             return response;
-        } catch (RestClientException ex) {
+        } catch (RuntimeException ex) {
+            // RestClientException (service down) or a bad/unexpected response shape
             logger.warn("AI service unavailable for smart intake, using fallback: {}", ex.getMessage());
             Map<String, Object> fallback = new HashMap<>();
             fallback.put("title", text.length() > 60 ? text.substring(0, 57) + "..." : text);
-            fallback.put("description", text);
+            fallback.put("description", text.length() > 2000 ? text.substring(0, 1997) + "..." : text);
             fallback.put("category", "PERSONAL_GOAL");
             fallback.put("priority", "MEDIUM");
             fallback.put("dueDate", null);
@@ -162,7 +176,7 @@ public class AiClientService {
     }
 
     @SuppressWarnings("unchecked")
-    public Map<String, Object> extractDeadlines(String text, String documentName) {
+    public Map<String, Object> extractDeadlines(String text, String documentName, String userId) {
         Map<String, Object> input = new HashMap<>();
         input.put("text", text);
         if (documentName != null && !documentName.isBlank()) {
@@ -171,6 +185,7 @@ public class AiClientService {
         try {
             Map<String, Object> response = post("/predict/deadline-extraction", input);
             PredictionHistory history = new PredictionHistory();
+            history.setUserId(userId);
             history.setPredictionType("deadline_extraction");
             history.setInputFeatures(Map.of("documentName", documentName != null ? documentName : "", "length", text.length()));
             history.setOutput(response);
@@ -185,7 +200,7 @@ public class AiClientService {
     }
 
     @SuppressWarnings("unchecked")
-    public Map<String, Object> extractDocumentDeadlines(MultipartFile file) {
+    public Map<String, Object> extractDocumentDeadlines(MultipartFile file, String userId) {
         if (file == null || file.isEmpty()) {
             throw new com.timelysync.exception.BadRequestException("No document was uploaded");
         }
@@ -219,6 +234,7 @@ public class AiClientService {
             }
 
             PredictionHistory history = new PredictionHistory();
+            history.setUserId(userId);
             history.setPredictionType("document_deadlines");
             history.setInputFeatures(Map.of("filename", file.getOriginalFilename() != null ? file.getOriginalFilename() : ""));
             history.setOutput(response);
@@ -229,15 +245,14 @@ public class AiClientService {
             String detail = ex.getResponseBodyAsString();
             logger.warn("AI document extraction rejected ({}): {}", ex.getStatusCode(), detail);
             String message = "Could not process this document right now. Ensure it is a readable PDF or image.";
-            if (detail != null && detail.contains("\"detail\"")) {
-                // FastAPI: {"detail":"..."}
-                int start = detail.indexOf("\"detail\"");
-                int colon = detail.indexOf(':', start);
-                int q1 = detail.indexOf('"', colon + 1);
-                int q2 = detail.indexOf('"', q1 + 1);
-                if (q1 > 0 && q2 > q1) {
-                    message = detail.substring(q1 + 1, q2);
+            try {
+                // FastAPI errors look like {"detail": "..."}
+                com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(detail);
+                if (node != null && node.hasNonNull("detail") && node.get("detail").isTextual()) {
+                    message = node.get("detail").asText();
                 }
+            } catch (java.io.IOException | RuntimeException ignored) {
+                // keep the generic message
             }
             throw new com.timelysync.exception.BadRequestException(message);
         } catch (RestClientException ex) {
@@ -250,9 +265,10 @@ public class AiClientService {
     }
 
     /** Sends the real outcome of a completed task back to the ML service so it can be used for future retraining. */
-    public void sendOutcomeFeedback(Task task, boolean completedOnTime, long daysLate) {
+    public void sendOutcomeFeedback(Task task, boolean completedOnTime, long daysLate,
+                                    double userCompletionRate, double userOnTimeRate) {
         try {
-            Map<String, Object> body = buildTaskFeatures(task, 0.7, 0.6);
+            Map<String, Object> body = buildTaskFeatures(task, userCompletionRate, userOnTimeRate);
             body.put("completedOnTime", completedOnTime);
             body.put("daysLate", daysLate);
             body.put("taskId", task.getId());
@@ -262,6 +278,10 @@ public class AiClientService {
         } catch (RestClientException ex) {
             logger.debug("Could not send outcome feedback to AI service: {}", ex.getMessage());
         }
+    }
+
+    public static boolean isFallback(RiskAnalysis risk) {
+        return risk == null || FALLBACK_MODEL_VERSION.equals(risk.getModelVersion());
     }
 
     private Map<String, Object> post(String path, Map<String, Object> body) {
@@ -288,7 +308,7 @@ public class AiClientService {
     private Map<String, Object> buildTaskFeatures(Task task, double userCompletionRate, double userOnTimeRate) {
         Map<String, Object> features = new HashMap<>();
         long daysUntilDue = task.getDueDate() != null
-                ? ChronoUnit.HOURS.between(LocalDateTime.now(), task.getDueDate())
+                ? ChronoUnit.HOURS.between(TimeUtil.nowUtc(), task.getDueDate())
                 : 72;
         features.put("hoursUntilDue", daysUntilDue);
         features.put("priority", nullToDefault(task.getPriority(), "MEDIUM"));
@@ -297,7 +317,7 @@ public class AiClientService {
         features.put("effort", nullToDefault(task.getEffort(), "MEDIUM"));
         features.put("userCompletionRate", userCompletionRate);
         features.put("userOnTimeRate", userOnTimeRate);
-        features.put("riskScoreAtCreation", task.getRiskAnalysis() != null ? task.getRiskAnalysis().getRiskScore() : 0);
+        features.put("riskScoreAtCreation", task.getRiskScoreAtCreation() != null ? task.getRiskScoreAtCreation() : 0);
         return features;
     }
 
@@ -313,7 +333,7 @@ public class AiClientService {
 
     private RiskAnalysis fallbackRiskAnalysis(Task task) {
         int score = 30;
-        long hours = task.getDueDate() != null ? ChronoUnit.HOURS.between(LocalDateTime.now(), task.getDueDate()) : 999;
+        long hours = task.getDueDate() != null ? ChronoUnit.HOURS.between(TimeUtil.nowUtc(), task.getDueDate()) : 999;
         if (hours < 24) score += 40;
         else if (hours < 72) score += 20;
         if ("HIGH".equalsIgnoreCase(task.getPriority())) score += 25;

@@ -40,6 +40,9 @@ const CognitiveLoadWarning = ({
             style={{ height: "8px" }}
           />
           {warningMessage && <p className="mb-2 dash-body">{warningMessage}</p>}
+          <p className="mb-2 small text-muted">
+            Based on how many tasks are active right now (a simple rule, not an AI model).
+          </p>
           {isOverCapacity ? (
             <div className="d-flex flex-wrap gap-2 align-items-center">
               <Button

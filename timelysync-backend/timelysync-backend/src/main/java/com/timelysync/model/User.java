@@ -1,5 +1,6 @@
 package com.timelysync.model;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,16 +33,40 @@ public class User {
     private Integer xpPoints = 0;
 
     private String accountType = "standard";
-    private String currentAccountId;
+
+    /** Reminder preferences, edited on the Settings page. */
+    private Boolean emailNotifications = true;
+    private Boolean inAppReminders = true;
+    private Integer reminderLeadMinutes = 60;
+
+    /** Increased on password change or reset; tokens with an older value are rejected. */
+    private Integer tokenVersion = 0;
 
     private LocalDateTime lastActivityDate;
-    private LocalDateTime createdAt = LocalDateTime.now();
+    private LocalDateTime createdAt = TimeUtil.nowUtc();
 
     @Indexed
     private String passwordResetTokenHash;
     private LocalDateTime passwordResetTokenExpiry;
 
     public User() {}
+
+    public boolean wantsEmailReminders() { return !Boolean.FALSE.equals(emailNotifications); }
+    public boolean wantsInAppReminders() { return !Boolean.FALSE.equals(inAppReminders); }
+    public int reminderLeadMinutesOrDefault() { return reminderLeadMinutes != null ? reminderLeadMinutes : 60; }
+
+    public Boolean getEmailNotifications() { return emailNotifications; }
+    public void setEmailNotifications(Boolean emailNotifications) { this.emailNotifications = emailNotifications; }
+
+    public Boolean getInAppReminders() { return inAppReminders; }
+    public void setInAppReminders(Boolean inAppReminders) { this.inAppReminders = inAppReminders; }
+
+    public Integer getReminderLeadMinutes() { return reminderLeadMinutes; }
+    public void setReminderLeadMinutes(Integer reminderLeadMinutes) { this.reminderLeadMinutes = reminderLeadMinutes; }
+
+    public int getTokenVersionOrZero() { return tokenVersion != null ? tokenVersion : 0; }
+    public Integer getTokenVersion() { return tokenVersion; }
+    public void setTokenVersion(Integer tokenVersion) { this.tokenVersion = tokenVersion; }
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -79,8 +104,6 @@ public class User {
     public String getAccountType() { return accountType; }
     public void setAccountType(String accountType) { this.accountType = accountType; }
 
-    public String getCurrentAccountId() { return currentAccountId; }
-    public void setCurrentAccountId(String currentAccountId) { this.currentAccountId = currentAccountId; }
 
     public LocalDateTime getLastActivityDate() { return lastActivityDate; }
     public void setLastActivityDate(LocalDateTime lastActivityDate) { this.lastActivityDate = lastActivityDate; }

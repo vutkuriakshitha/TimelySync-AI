@@ -1,5 +1,6 @@
 package com.timelysync.service;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -24,7 +25,7 @@ public class DashboardService {
 
     public DashboardSummaryDto getSummary(User user) {
         List<Task> allTasks = taskRepository.findByUserId(user.getId());
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = TimeUtil.nowUtc();
 
         DashboardSummaryDto dto = new DashboardSummaryDto();
         dto.setTotalTasks(allTasks.size());
@@ -80,7 +81,7 @@ public class DashboardService {
 
     private List<Map<String, Object>> buildWeeklyTrend(List<Task> allTasks) {
         List<Map<String, Object>> trend = new ArrayList<>();
-        LocalDate today = LocalDate.now();
+        LocalDate today = TimeUtil.todayUtc();
         for (int i = 6; i >= 0; i--) {
             LocalDate day = today.minusDays(i);
             long completedOnDay = allTasks.stream()

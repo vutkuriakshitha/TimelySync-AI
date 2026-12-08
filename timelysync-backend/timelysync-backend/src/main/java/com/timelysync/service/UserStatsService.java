@@ -1,5 +1,6 @@
 package com.timelysync.service;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -52,7 +53,7 @@ public class UserStatsService {
         if (user.getLastActivityDate() == null) {
             return user.getStreakDays() != null ? user.getStreakDays() : 0;
         }
-        long daysBetween = ChronoUnit.DAYS.between(user.getLastActivityDate().toLocalDate(), LocalDateTime.now().toLocalDate());
+        long daysBetween = ChronoUnit.DAYS.between(user.getLastActivityDate().toLocalDate(), TimeUtil.nowUtc().toLocalDate());
         if (daysBetween >= 2) {
             user.setStreakDays(0);
             userRepository.save(user);
@@ -62,7 +63,7 @@ public class UserStatsService {
 
     /** Called whenever a user completes a task - updates streak, awards XP, and checks achievements. */
     public void recordTaskCompletion(User user, boolean onTime) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = TimeUtil.nowUtc();
         LocalDateTime last = user.getLastActivityDate();
 
         if (last == null || ChronoUnit.DAYS.between(last.toLocalDate(), now.toLocalDate()) >= 1) {
@@ -84,7 +85,7 @@ public class UserStatsService {
         if (completedCount >= 10) checkAndUnlockAchievement(user, "task_complete_10", null);
         if (user.getStreakDays() != null && user.getStreakDays() >= 7) checkAndUnlockAchievement(user, "streak_7", null);
         if (onTime) {
-            long onTimeCount = taskRepository.findByUserIdAndStatus(user.getId(), "COMPLETED").size();
+            long onTimeCount = taskRepository.countByUserIdAndStatusAndPostAnalysisCompletedOnTimeTrue(user.getId(), "COMPLETED");
             if (onTimeCount >= 5) checkAndUnlockAchievement(user, "on_time_5", null);
         }
     }
@@ -113,7 +114,7 @@ public class UserStatsService {
         achievement.setUserId(user.getId());
         achievement.setType(type);
         achievement.setUnlocked(true);
-        achievement.setUnlockedAt(LocalDateTime.now());
+        achievement.setUnlockedAt(TimeUtil.nowUtc());
 
         switch (type) {
             case "first_task" -> {

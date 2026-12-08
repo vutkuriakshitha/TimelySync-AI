@@ -1,14 +1,18 @@
 package com.timelysync.model;
 
+import com.timelysync.util.TimeUtil;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 @Document(collection = "tasks")
+@CompoundIndex(name = "status_dueDate", def = "{'status': 1, 'dueDate': 1}")
+@CompoundIndex(name = "userId_status", def = "{'userId': 1, 'status': 1}")
 public class Task {
 
     @Id
@@ -36,8 +40,8 @@ public class Task {
     private String effort;
 
     private LocalDateTime dueDate;
-    private LocalDateTime createdAt = LocalDateTime.now();
-    private LocalDateTime updatedAt = LocalDateTime.now();
+    private LocalDateTime createdAt = TimeUtil.nowUtc();
+    private LocalDateTime updatedAt = TimeUtil.nowUtc();
     private LocalDateTime completedAt;
 
     private List<String> tags = new ArrayList<>();
@@ -48,8 +52,20 @@ public class Task {
 
     private String proofFileName;
     private String proofUrl;
+    /** GridFS id of the uploaded proof file (see FileStorageService). */
+    private String proofFileId;
 
     private RiskAnalysis riskAnalysis;
+
+    /** When the deadline reminder was sent; cleared if the due date changes. */
+    private LocalDateTime reminderSentAt;
+
+    /**
+     * The task's first predicted failure risk, saved once and never changed. The
+     * failure model uses it as an input feature, so it must stay fixed; feeding the
+     * latest prediction back in made the score climb on every edit.
+     */
+    private Integer riskScoreAtCreation;
     private ImpactSimulation impactSimulation;
     private PostAnalysis postAnalysis;
 
@@ -112,8 +128,17 @@ public class Task {
     public String getProofUrl() { return proofUrl; }
     public void setProofUrl(String proofUrl) { this.proofUrl = proofUrl; }
 
+    public LocalDateTime getReminderSentAt() { return reminderSentAt; }
+    public void setReminderSentAt(LocalDateTime reminderSentAt) { this.reminderSentAt = reminderSentAt; }
+
+    public String getProofFileId() { return proofFileId; }
+    public void setProofFileId(String proofFileId) { this.proofFileId = proofFileId; }
+
     public RiskAnalysis getRiskAnalysis() { return riskAnalysis; }
     public void setRiskAnalysis(RiskAnalysis riskAnalysis) { this.riskAnalysis = riskAnalysis; }
+
+    public Integer getRiskScoreAtCreation() { return riskScoreAtCreation; }
+    public void setRiskScoreAtCreation(Integer riskScoreAtCreation) { this.riskScoreAtCreation = riskScoreAtCreation; }
 
     public ImpactSimulation getImpactSimulation() { return impactSimulation; }
     public void setImpactSimulation(ImpactSimulation impactSimulation) { this.impactSimulation = impactSimulation; }

@@ -45,6 +45,9 @@ public class AiController {
 
     @GetMapping("/failure-predictions")
     public ResponseEntity<List<Map<String, Object>>> getFailurePredictions(@AuthenticationPrincipal UserDetailsImpl userDetails) {
+        // Bring any score older than an hour up to date first (the hosting tier
+        // sleeps, so the hourly RiskRefreshJob may not have run).
+        taskService.refreshStaleRisk(userDetails.getUser());
         List<Task> tasks = taskService.getAllUserTasks(userDetails.getUser());
         List<Map<String, Object>> predictions = new ArrayList<>();
 
@@ -62,6 +65,7 @@ public class AiController {
             prediction.put("riskLevel", task.getRiskAnalysis().getRiskLevel());
             prediction.put("riskFactors", task.getRiskAnalysis().getRiskFactors());
             prediction.put("modelVersion", task.getRiskAnalysis().getModelVersion());
+            prediction.put("computedAt", task.getRiskAnalysis().getComputedAt());
             predictions.add(prediction);
         }
 
@@ -70,18 +74,22 @@ public class AiController {
     }
 
     @PostMapping("/smart-intake")
-    public ResponseEntity<Map<String, Object>> smartTaskIntake(@Valid @RequestBody SmartIntakeRequest request) {
-        return ResponseEntity.ok(aiClientService.predictIntake(request.getText()));
+    public ResponseEntity<Map<String, Object>> smartTaskIntake(@Valid @RequestBody SmartIntakeRequest request,
+                                                               @AuthenticationPrincipal UserDetailsImpl userDetails) {
+        return ResponseEntity.ok(aiClientService.predictIntake(request.getText(), userDetails.getUser().getId()));
     }
 
     @PostMapping("/deadline-extraction")
-    public ResponseEntity<Map<String, Object>> extractDeadlines(@Valid @RequestBody DeadlineExtractionRequest request) {
-        return ResponseEntity.ok(aiClientService.extractDeadlines(request.getText(), request.getDocumentName()));
+    public ResponseEntity<Map<String, Object>> extractDeadlines(@Valid @RequestBody DeadlineExtractionRequest request,
+                                                                @AuthenticationPrincipal UserDetailsImpl userDetails) {
+        return ResponseEntity.ok(aiClientService.extractDeadlines(request.getText(), request.getDocumentName(),
+                userDetails.getUser().getId()));
     }
 
     @PostMapping(value = "/document-deadlines", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, Object>> extractDocumentDeadlines(
-            @RequestPart("file") MultipartFile file) {
-        return ResponseEntity.ok(aiClientService.extractDocumentDeadlines(file));
+            @RequestPart("file") MultipartFile file,
+            @AuthenticationPrincipal UserDetailsImpl userDetails) {
+        return ResponseEntity.ok(aiClientService.extractDocumentDeadlines(file, userDetails.getUser().getId()));
     }
 }

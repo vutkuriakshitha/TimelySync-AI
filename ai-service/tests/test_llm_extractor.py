@@ -7,7 +7,6 @@ to the classic pipeline when the LLM fails.
 
 import json
 import sys
-import types
 import unittest
 from datetime import date
 from unittest import mock
@@ -165,21 +164,49 @@ class LlmExtractorTests(unittest.TestCase):
             self.assertFalse(llm_extractor.load_config().enabled)
 
 
+class RetryTests(unittest.TestCase):
+    def _busy(self, code):
+        err = LlmError(f"LLM HTTP {code}: busy")
+        err.status = code
+        return err
+
+    def test_busy_provider_is_retried_once(self):
+        calls = [self._busy(503), {"ok": True}]
+
+        def fake(*_args):
+            result = calls.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        with mock.patch.object(llm_extractor, "_post_json_once", side_effect=fake), \
+                mock.patch.object(llm_extractor.time, "sleep"):
+            self.assertEqual(llm_extractor._post_json("u", {}, {}, 1), {"ok": True})
+
+    def test_bad_key_is_not_retried(self):
+        with mock.patch.object(llm_extractor, "_post_json_once",
+                               side_effect=self._busy(401)) as once:
+            with self.assertRaises(LlmError):
+                llm_extractor._post_json("u", {}, {}, 1)
+        self.assertEqual(once.call_count, 1)
+
+
 class ServiceFallbackTests(unittest.TestCase):
     """extraction_service falls back to the classic pipeline instead of failing."""
 
     def setUp(self):
-        self.classic = types.ModuleType("app.ml.deadline_extractor")
-        self.classic.extract_deadlines = mock.Mock(return_value="CLASSIC")
-        sys.modules.pop("app.ml.extraction_service", None)
-        patcher = mock.patch.dict(sys.modules, {"app.ml.deadline_extractor": self.classic})
+        # Patch the classic extractor on the module object that extraction_service
+        # actually uses. (Swapping entries in sys.modules was unreliable: when other
+        # test files had already imported the app, the service kept pointing at the
+        # real extractor and these tests failed only in a full run.)
+        from app.ml import extraction_service
+
+        self.service = extraction_service
+        patcher = mock.patch.object(
+            extraction_service.deadline_extractor, "extract_deadlines", return_value="CLASSIC"
+        )
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.addCleanup(sys.modules.pop, "app.ml.extraction_service", None)
-        import app.ml as ml_pkg
-        ml_pkg.deadline_extractor = self.classic
-        from app.ml import extraction_service
-        self.service = extraction_service
 
     def test_uses_classic_when_llm_disabled(self):
         with mock.patch.dict("os.environ", {}, clear=True):
@@ -188,7 +215,7 @@ class ServiceFallbackTests(unittest.TestCase):
     def test_uses_classic_when_llm_fails(self):
         env = {"LLM_PROVIDER": "gemini", "LLM_API_KEY": "k"}
         with mock.patch.dict("os.environ", env, clear=True), mock.patch.object(
-            llm_extractor, "extract_with_llm", side_effect=LlmError("429")
+            self.service.llm_extractor, "extract_with_llm", side_effect=LlmError("429")
         ):
             self.assertEqual(self.service.extract("text"), "CLASSIC")
 
@@ -196,7 +223,7 @@ class ServiceFallbackTests(unittest.TestCase):
         env = {"LLM_PROVIDER": "gemini", "LLM_API_KEY": "k"}
         empty = mock.Mock(totalDeadlines=0)
         with mock.patch.dict("os.environ", env, clear=True), mock.patch.object(
-            llm_extractor, "extract_with_llm", return_value=empty
+            self.service.llm_extractor, "extract_with_llm", return_value=empty
         ):
             self.assertEqual(self.service.extract("text"), "CLASSIC")
 
@@ -204,7 +231,7 @@ class ServiceFallbackTests(unittest.TestCase):
         env = {"LLM_PROVIDER": "gemini", "LLM_API_KEY": "k"}
         good = mock.Mock(totalDeadlines=2)
         with mock.patch.dict("os.environ", env, clear=True), mock.patch.object(
-            llm_extractor, "extract_with_llm", return_value=good
+            self.service.llm_extractor, "extract_with_llm", return_value=good
         ):
             self.assertIs(self.service.extract("text"), good)
 

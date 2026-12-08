@@ -36,6 +36,19 @@ import {
 import { TaskContext } from "../context/TaskContext";
 import ImpactSimulationModal from "../components/tasks/ImpactSimulationModal";
 import PostAnalysisModal from "../components/tasks/PostAnalysisModal";
+import ModelSourceNote from "../components/common/ModelSourceNote";
+import taskService from "../services/taskService";
+import toast from "react-hot-toast";
+import { toDatetimeLocalValue } from "../utils/dates";
+
+const timeAgo = (iso) => {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+};
 
 const TaskDetail = () => {
   const { id } = useParams();
@@ -50,7 +63,11 @@ const TaskDetail = () => {
     addSubtask,
   } = useContext(TaskContext);
 
-  const task = tasks.find((t) => t.id === id);
+  // Prefer the copy in the shared task list; when the page is opened directly
+  // (refresh or a shared link) the list may not be loaded yet, so fetch the task.
+  const [fetchedTask, setFetchedTask] = useState(null);
+  const [fetchFailed, setFetchFailed] = useState(false);
+  const task = tasks.find((t) => t.id === id) || (fetchedTask?.id === id ? fetchedTask : null);
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
@@ -63,7 +80,22 @@ const TaskDetail = () => {
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
 
   useEffect(() => {
-    if (!tasksLoading && !task) {
+    if (tasks.some((t) => t.id === id)) return undefined;
+    let cancelled = false;
+    setFetchFailed(false);
+    taskService
+      .getTaskById(id)
+      .then((response) => !cancelled && setFetchedTask(response.data))
+      .catch(() => !cancelled && setFetchFailed(true));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  useEffect(() => {
+    if (fetchFailed && !tasksLoading && !task) {
+      toast.error("That task could not be found");
       navigate("/dashboard");
       return;
     }
@@ -71,7 +103,7 @@ const TaskDetail = () => {
       setEditForm({
         title: task.title,
         description: task.description || "",
-        dueDate: task.dueDate ? new Date(task.dueDate).toISOString().slice(0, 16) : "",
+        dueDate: task.dueDate ? toDatetimeLocalValue(task.dueDate) : "",
         priority: task.priority || "MEDIUM",
         impact: task.impact || "MEDIUM",
         effort: task.effort || "MEDIUM",
@@ -81,7 +113,7 @@ const TaskDetail = () => {
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, task?.id, tasksLoading]);
+  }, [id, task?.id, tasksLoading, fetchFailed]);
 
   const handleUpdate = async () => {
     setIsSubmitting(true);
@@ -118,6 +150,21 @@ const TaskDetail = () => {
       console.error("Error completing task:", error);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // The proof endpoint needs the login token, so fetch it as a blob and open
+  // that, instead of linking to the URL directly.
+  const handleViewProof = async () => {
+    const proofWindow = window.open("", "_blank");
+    try {
+      const response = await taskService.getProof(id);
+      const url = URL.createObjectURL(response.data);
+      if (proofWindow) proofWindow.location.href = url;
+      else window.location.href = url;
+    } catch (error) {
+      if (proofWindow) proofWindow.close();
+      toast.error("Could not open the proof file");
     }
   };
 
@@ -175,7 +222,7 @@ const TaskDetail = () => {
     return `${days} days remaining`;
   };
 
-  if (tasksLoading || !task) {
+  if (!task) {
     return (
       <Container className="text-center py-5">
         <Spinner animation="border" variant="primary" />
@@ -370,8 +417,8 @@ const TaskDetail = () => {
             </Card.Body>
           </Card>
 
-          {/* Impact Simulation */}
-          {task.impactSimulation && (
+          {/* Impact Simulation (AI) */}
+          {task.status === "ACTIVE" && (
             <Card className="shadow-sm mb-4 border-warning">
               <Card.Header className="bg-warning text-white">
                 <div className="d-flex align-items-center gap-2">
@@ -381,13 +428,15 @@ const TaskDetail = () => {
               </Card.Header>
               <Card.Body>
                 <p className="small text-muted mb-3">
-                  If you miss this deadline, here's what could happen:
+                  {task.impactSimulation
+                    ? "Last prediction of what could happen if you miss this deadline:"
+                    : "See what the impact model predicts if you miss this deadline."}
                 </p>
-                {task.impactSimulation.consequences?.map((cons, idx) => (
+                {task.impactSimulation?.consequences?.map((cons, idx) => (
                   <div key={idx} className="mb-2">
-                    <div className="d-flex justify-content-between small mb-1">
+                    <div className="d-flex justify-content-between small mb-1 gap-2">
                       <span>{cons.description}</span>
-                      <span className="text-danger">{cons.probabilityPercent}% probability</span>
+                      <span className="text-danger text-nowrap">{cons.probabilityPercent}% likely</span>
                     </div>
                     <ProgressBar now={cons.probabilityPercent} variant="danger" style={{ height: "4px" }} />
                   </div>
@@ -398,7 +447,7 @@ const TaskDetail = () => {
                   className="mt-3"
                   onClick={() => setShowImpactModal(true)}
                 >
-                  View Full Impact Analysis →
+                  {task.impactSimulation ? "Run Impact Simulation Again →" : "Run Impact Simulation →"}
                 </Button>
               </Card.Body>
             </Card>
@@ -435,6 +484,13 @@ const TaskDetail = () => {
                         <li key={idx}>{factor}</li>
                       ))}
                     </ul>
+                  </div>
+                )}
+
+                <ModelSourceNote modelVersion={task.riskAnalysis.modelVersion} className="mb-2" />
+                {task.riskAnalysis.computedAt && (
+                  <div className="small text-muted mb-3">
+                    Updated {timeAgo(task.riskAnalysis.computedAt)}
                   </div>
                 )}
 
@@ -494,6 +550,13 @@ const TaskDetail = () => {
                   <div className="mb-3">
                     <small className="text-muted">Completed</small>
                     <p className="mb-0 fw-semibold text-success">{formatDate(task.completedAt)}</p>
+                  </div>
+                )}
+                {task.proofFileId && (
+                  <div className="mb-2">
+                    <Button variant="link" className="p-0" onClick={handleViewProof}>
+                      View completion proof ({task.proofFileName || "file"}) →
+                    </Button>
                   </div>
                 )}
                 {task.postAnalysis && (
@@ -681,7 +744,7 @@ const TaskDetail = () => {
         show={showPostAnalysis}
         onHide={() => setShowPostAnalysis(false)}
         analysis={task?.postAnalysis}
-        taskTitle={task?.title}
+        task={task}
       />
     </Container>
   );

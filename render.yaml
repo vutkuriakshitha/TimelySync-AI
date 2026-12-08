@@ -26,7 +26,7 @@ services:
       - key: LLM_PROVIDER
         value: gemini
       - key: LLM_MODEL
-        value: gemini-3.8-flash
+        value: gemini-3.6-flash
       - key: LLM_API_KEY
         sync: false
 
@@ -66,10 +66,11 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+      # Must stay "false" on any public deployment (otherwise anyone can reset any password).
       - key: ALLOW_IN_APP_RESET_FALLBACK
-        value: "true"
+        value: "false"
       - key: RATE_LIMIT_MAX_REQUESTS
-        value: "100"
+        value: "20"
       - key: MAX_UPLOAD_SIZE_MB
         value: "15"
 

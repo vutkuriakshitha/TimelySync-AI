@@ -1,5 +1,6 @@
 package com.timelysync.service;
 
+import com.timelysync.util.TimeUtil;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -29,6 +30,11 @@ import com.timelysync.payload.request.UpdateProfileRequest;
 import com.timelysync.payload.response.ForgotPasswordResponse;
 import com.timelysync.payload.response.JwtResponse;
 import com.timelysync.payload.response.UserDto;
+import com.timelysync.model.Task;
+import com.timelysync.repository.AchievementRepository;
+import com.timelysync.repository.NotificationRepository;
+import com.timelysync.repository.PredictionHistoryRepository;
+import com.timelysync.repository.TaskRepository;
 import com.timelysync.repository.UserRepository;
 import com.timelysync.security.UserDetailsImpl;
 import com.timelysync.security.jwt.JwtUtils;
@@ -56,8 +62,27 @@ public class AuthService {
     @Autowired
     private EmailService emailService;
 
-    /** When SMTP is unavailable, return a one-time reset link in the API response (local/dev). */
-    @Value("${timelysync.app.allowInAppResetFallback:true}")
+    @Autowired
+    private TaskRepository taskRepository;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
+
+    @Autowired
+    private AchievementRepository achievementRepository;
+
+    @Autowired
+    private PredictionHistoryRepository predictionHistoryRepository;
+
+    @Autowired
+    private FileStorageService fileStorageService;
+
+    /**
+     * LOCAL DEVELOPMENT ONLY: when SMTP is unavailable, return the reset link in the
+     * API response. Never enable this on a public deployment: anyone who knows an
+     * email address could then reset that account's password.
+     */
+    @Value("${timelysync.app.allowInAppResetFallback:false}")
     private boolean allowInAppResetFallback;
 
     public JwtResponse register(SignupRequest request) {
@@ -72,12 +97,12 @@ public class AuthService {
         user.setName(request.getName().trim());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setRoles(List.of("ROLE_USER"));
-        user.setCreatedAt(LocalDateTime.now());
+        user.setCreatedAt(TimeUtil.nowUtc());
         userRepository.save(user);
 
         emailService.sendWelcomeEmail(user.getEmail(), user.getName());
 
-        String token = jwtUtils.generateTokenFromEmail(email);
+        String token = jwtUtils.generateToken(user);
         return new JwtResponse(token, UserDto.fromUser(user));
     }
 
@@ -103,19 +128,44 @@ public class AuthService {
         if (request.getAvatar() != null) {
             user.setAvatar(request.getAvatar());
         }
+        if (request.getEmailNotifications() != null) {
+            user.setEmailNotifications(request.getEmailNotifications());
+        }
+        if (request.getInAppReminders() != null) {
+            user.setInAppReminders(request.getInAppReminders());
+        }
+        if (request.getReminderLeadMinutes() != null) {
+            user.setReminderLeadMinutes(request.getReminderLeadMinutes());
+        }
         User saved = userRepository.save(user);
         return UserDto.fromUser(saved);
     }
 
-    public void changePassword(User user, ChangePasswordRequest request) {
+    /**
+     * Changes the password and signs out every other session (their tokens carry the
+     * old tokenVersion). Returns a fresh token so the current session stays signed in.
+     */
+    public String changePassword(User user, ChangePasswordRequest request) {
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
             throw new BadRequestException("Current password is incorrect");
         }
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.setTokenVersion(user.getTokenVersionOrZero() + 1);
         userRepository.save(user);
+        return jwtUtils.generateToken(user);
     }
 
+    /** Deletes the user and everything that belongs to them, so no orphaned data is left behind. */
     public void deleteAccount(User user) {
+        String userId = user.getId();
+        List<Task> tasks = taskRepository.findByUserId(userId);
+        for (Task task : tasks) {
+            fileStorageService.deleteForTask(task);
+        }
+        taskRepository.deleteByUserId(userId);
+        notificationRepository.deleteByUserId(userId);
+        achievementRepository.deleteByUserId(userId);
+        predictionHistoryRepository.deleteByUserId(userId);
         userRepository.delete(user);
     }
 
@@ -126,50 +176,44 @@ public class AuthService {
         userRepository.findByEmail(normalized).ifPresent(user -> {
             String rawToken = generateSecureToken();
             user.setPasswordResetTokenHash(hashToken(rawToken));
-            user.setPasswordResetTokenExpiry(LocalDateTime.now().plusMinutes(RESET_TOKEN_VALID_MINUTES));
+            user.setPasswordResetTokenExpiry(TimeUtil.nowUtc().plusMinutes(RESET_TOKEN_VALID_MINUTES));
             userRepository.save(user);
             rawTokenHolder[0] = rawToken;
         });
 
-        // Same outer message whether or not the account exists (anti user-enumeration).
+        // The response must look the same whether or not the account exists and whether
+        // or not the email was delivered, so it can't be used to discover accounts.
+        ForgotPasswordResponse generic = new ForgotPasswordResponse(FORGOT_PASSWORD_MESSAGE, false, null);
         if (rawTokenHolder[0] == null) {
-            return new ForgotPasswordResponse(FORGOT_PASSWORD_MESSAGE, false, null);
+            return generic;
         }
-
         String resetLink = emailService.buildPasswordResetLink(rawTokenHolder[0]);
-
         if (!emailService.isMailConfigured()) {
-            return fallbackOrSilent(normalized, resetLink, "Gmail SMTP not configured",
-                    "Gmail SMTP is not configured. Set MAIL_ENABLED=true and MAIL_HOST/MAIL_USERNAME/MAIL_PASSWORD in .env");
+            return fallbackOrGeneric(normalized, resetLink, "SMTP not configured", generic);
         }
-
         MailSendResult sendResult = emailService.sendPasswordResetEmail(normalized, rawTokenHolder[0]);
         if (sendResult.success()) {
-            return new ForgotPasswordResponse(FORGOT_PASSWORD_MESSAGE, true, null, null);
+            return generic;
         }
-
         logger.error("Password-reset email failed for {}: {}", normalized, sendResult.error());
-        return fallbackOrSilent(normalized, resetLink, "Gmail SMTP send failed", sendResult.error());
+        return fallbackOrGeneric(normalized, resetLink, "SMTP send failed: " + sendResult.error(), generic);
     }
 
-    private ForgotPasswordResponse fallbackOrSilent(String email, String resetLink, String reason, String smtpError) {
+    private ForgotPasswordResponse fallbackOrGeneric(String email, String resetLink, String reason,
+                                                     ForgotPasswordResponse generic) {
         if (allowInAppResetFallback) {
-            logger.warn("{} for {} — in-app fallback ON. SMTP detail: {}", reason, email, smtpError);
+            logger.warn("{} for {} - returning in-app reset link (ALLOW_IN_APP_RESET_FALLBACK=true, local dev only)",
+                    reason, email);
             return new ForgotPasswordResponse(
-                    "Enter a new password below to finish resetting your account.",
-                    false,
-                    resetLink,
-                    smtpError);
+                    "Enter a new password below to finish resetting your account.", false, resetLink);
         }
-
-        logger.warn("{} for {} — clearing unused reset token. SMTP detail: {}", reason, email, smtpError);
+        logger.warn("{} for {} - clearing unused reset token", reason, email);
         userRepository.findByEmail(email).ifPresent(user -> {
             user.setPasswordResetTokenHash(null);
             user.setPasswordResetTokenExpiry(null);
             userRepository.save(user);
         });
-        // Surface the exact SMTP error to the client when fallback is disabled.
-        throw new BadRequestException(smtpError != null ? smtpError : reason);
+        return generic;
     }
 
     public void resetPassword(String rawToken, String newPassword) {
@@ -177,11 +221,12 @@ public class AuthService {
         User user = userRepository.findByPasswordResetTokenHash(tokenHash)
                 .orElseThrow(() -> new BadRequestException("Invalid or expired reset token"));
 
-        if (user.getPasswordResetTokenExpiry() == null || user.getPasswordResetTokenExpiry().isBefore(LocalDateTime.now())) {
+        if (user.getPasswordResetTokenExpiry() == null || user.getPasswordResetTokenExpiry().isBefore(TimeUtil.nowUtc())) {
             throw new BadRequestException("Invalid or expired reset token");
         }
 
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.setTokenVersion(user.getTokenVersionOrZero() + 1); // sign out all existing sessions
         user.setPasswordResetTokenHash(null);
         user.setPasswordResetTokenExpiry(null);
         userRepository.save(user);
