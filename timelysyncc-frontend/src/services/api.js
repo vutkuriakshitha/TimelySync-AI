@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const API_BASE_URL =
+export const API_BASE_URL =
   process.env.REACT_APP_API_URL || "http://localhost:8080/api";
 
 const api = axios.create({
@@ -39,6 +39,20 @@ api.interceptors.response.use(
   (error) => {
     const status = error.response?.status;
     const url = error.config?.url || "";
+    const config = error.config;
+
+    // A sleeping free-tier server can time out on the first request. Retry a
+    // read (GET) once, with a longer timeout, before giving up.
+    if (
+      config &&
+      !config._retried &&
+      error.code === "ECONNABORTED" &&
+      (config.method || "get").toLowerCase() === "get"
+    ) {
+      config._retried = true;
+      config.timeout = 60000;
+      return api(config);
+    }
 
     // Never force-redirect away from public auth flows. /auth/me failures
     // during bootstrap are handled quietly by AuthContext.clearSession.

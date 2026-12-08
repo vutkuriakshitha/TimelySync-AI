@@ -4,6 +4,7 @@ import { Link, Navigate } from "react-router-dom";
 import { Container, Card, Form, Button, Alert, Spinner } from "react-bootstrap";
 import { UserPlus, User, Mail, Lock } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
+import ServerStatusBanner from "../components/common/ServerStatusBanner";
 
 const Signup = () => {
   const [name, setName] = useState("");
@@ -73,6 +74,7 @@ const Signup = () => {
                 Join TimelySync and never miss a deadline
               </p>
             </div>
+            <ServerStatusBanner />
 
             {error && <Alert variant="danger">{error}</Alert>}
 

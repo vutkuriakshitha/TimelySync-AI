@@ -4,6 +4,7 @@ import { Link, Navigate } from "react-router-dom";
 import { Container, Card, Form, Button, Alert, Spinner } from "react-bootstrap";
 import { LogIn, Mail, Lock } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
+import ServerStatusBanner from "../components/common/ServerStatusBanner";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -48,6 +49,7 @@ const Login = () => {
               <h2 className="fw-bold">Sign In</h2>
               <p className="text-muted">Welcome back to TimelySync</p>
             </div>
+            <ServerStatusBanner />
 
             {error && (
               <Alert variant="danger" className="py-2 small">
