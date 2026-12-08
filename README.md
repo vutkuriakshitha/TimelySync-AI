@@ -77,7 +77,7 @@ Set `AI_INTERNAL_API_KEY` (any long random string), and optionally `LLM_PROVIDER
 cp .env.example .env
 ./mvnw spring-boot:run           # Windows: .\mvnw.cmd spring-boot:run
 ```
-Set `MONGODB_URI`, `JWT_SECRET` (32+ characters) and the same `AI_INTERNAL_API_KEY`. For local use, also set `MAIL_ENABLED=false` and `ALLOW_IN_APP_RESET_FALLBACK=true`. Health check: `http://localhost:8080/actuator/health`.
+Set `MONGODB_URI`, `JWT_SECRET` (32+ characters) and the same `AI_INTERNAL_API_KEY`. For local use without email, you can set `MAIL_ENABLED=false` and `ALLOW_IN_APP_RESET_FALLBACK=true` (local only: never on a public deployment, because it lets anyone reset any password). Health check: `http://localhost:8080/actuator/health`.
 
 **3. Frontend** (`timelysyncc-frontend`)
 ```bash
