@@ -186,7 +186,7 @@ const SmartIntakeModal = ({ show, onHide, onApply }) => {
       } else {
         const extracted = deadlineResp.data?.extractedText || "";
         if (extracted.trim()) {
-          const intakeResp = await aiService.smartIntake(extracted.slice(0, 50000));
+          const intakeResp = await aiService.smartIntake(extracted.slice(0, 1500));
           setIntakeResult(intakeResp.data);
         }
       }

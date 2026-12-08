@@ -74,18 +74,22 @@ public class AiController {
     }
 
     @PostMapping("/smart-intake")
-    public ResponseEntity<Map<String, Object>> smartTaskIntake(@Valid @RequestBody SmartIntakeRequest request) {
-        return ResponseEntity.ok(aiClientService.predictIntake(request.getText()));
+    public ResponseEntity<Map<String, Object>> smartTaskIntake(@Valid @RequestBody SmartIntakeRequest request,
+                                                               @AuthenticationPrincipal UserDetailsImpl userDetails) {
+        return ResponseEntity.ok(aiClientService.predictIntake(request.getText(), userDetails.getUser().getId()));
     }
 
     @PostMapping("/deadline-extraction")
-    public ResponseEntity<Map<String, Object>> extractDeadlines(@Valid @RequestBody DeadlineExtractionRequest request) {
-        return ResponseEntity.ok(aiClientService.extractDeadlines(request.getText(), request.getDocumentName()));
+    public ResponseEntity<Map<String, Object>> extractDeadlines(@Valid @RequestBody DeadlineExtractionRequest request,
+                                                                @AuthenticationPrincipal UserDetailsImpl userDetails) {
+        return ResponseEntity.ok(aiClientService.extractDeadlines(request.getText(), request.getDocumentName(),
+                userDetails.getUser().getId()));
     }
 
     @PostMapping(value = "/document-deadlines", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, Object>> extractDocumentDeadlines(
-            @RequestPart("file") MultipartFile file) {
-        return ResponseEntity.ok(aiClientService.extractDocumentDeadlines(file));
+            @RequestPart("file") MultipartFile file,
+            @AuthenticationPrincipal UserDetailsImpl userDetails) {
+        return ResponseEntity.ok(aiClientService.extractDocumentDeadlines(file, userDetails.getUser().getId()));
     }
 }

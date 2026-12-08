@@ -145,12 +145,13 @@ public class AiClientService {
     }
 
     @SuppressWarnings("unchecked")
-    public Map<String, Object> predictIntake(String text) {
+    public Map<String, Object> predictIntake(String text, String userId) {
         Map<String, Object> input = new HashMap<>();
         input.put("text", text);
         try {
             Map<String, Object> response = post("/predict/intake", input);
             PredictionHistory history = new PredictionHistory();
+            history.setUserId(userId);
             history.setPredictionType("intake");
             history.setInputFeatures(input);
             history.setOutput(response);
@@ -161,7 +162,7 @@ public class AiClientService {
             logger.warn("AI service unavailable for smart intake, using fallback: {}", ex.getMessage());
             Map<String, Object> fallback = new HashMap<>();
             fallback.put("title", text.length() > 60 ? text.substring(0, 57) + "..." : text);
-            fallback.put("description", text);
+            fallback.put("description", text.length() > 2000 ? text.substring(0, 1997) + "..." : text);
             fallback.put("category", "PERSONAL_GOAL");
             fallback.put("priority", "MEDIUM");
             fallback.put("dueDate", null);
@@ -171,7 +172,7 @@ public class AiClientService {
     }
 
     @SuppressWarnings("unchecked")
-    public Map<String, Object> extractDeadlines(String text, String documentName) {
+    public Map<String, Object> extractDeadlines(String text, String documentName, String userId) {
         Map<String, Object> input = new HashMap<>();
         input.put("text", text);
         if (documentName != null && !documentName.isBlank()) {
@@ -180,6 +181,7 @@ public class AiClientService {
         try {
             Map<String, Object> response = post("/predict/deadline-extraction", input);
             PredictionHistory history = new PredictionHistory();
+            history.setUserId(userId);
             history.setPredictionType("deadline_extraction");
             history.setInputFeatures(Map.of("documentName", documentName != null ? documentName : "", "length", text.length()));
             history.setOutput(response);
@@ -194,7 +196,7 @@ public class AiClientService {
     }
 
     @SuppressWarnings("unchecked")
-    public Map<String, Object> extractDocumentDeadlines(MultipartFile file) {
+    public Map<String, Object> extractDocumentDeadlines(MultipartFile file, String userId) {
         if (file == null || file.isEmpty()) {
             throw new com.timelysync.exception.BadRequestException("No document was uploaded");
         }
@@ -228,6 +230,7 @@ public class AiClientService {
             }
 
             PredictionHistory history = new PredictionHistory();
+            history.setUserId(userId);
             history.setPredictionType("document_deadlines");
             history.setInputFeatures(Map.of("filename", file.getOriginalFilename() != null ? file.getOriginalFilename() : ""));
             history.setOutput(response);

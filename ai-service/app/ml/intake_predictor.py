@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta
 
 from dateparser.search import search_dates
@@ -24,9 +25,24 @@ def _extract_due_date(text: str) -> str | None:
     return parsed.isoformat()
 
 
+_MAX_TITLE = 80
+_MAX_DESCRIPTION = 2000  # matches the backend's TaskRequest description limit
+
+
 def _clean_title(text: str) -> str:
-    title = text.strip()
-    return title if len(title) <= 60 else title[:57] + "..."
+    """Use the first line or sentence as the title, not the whole text."""
+    first_line = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    sentence = re.split(r"(?<=[.!?])\s+", first_line, maxsplit=1)[0].strip()
+    title = re.sub(r"\s+", " ", sentence).rstrip(".")
+    if len(title) > _MAX_TITLE:
+        cut = title[: _MAX_TITLE - 3]
+        title = (cut.rsplit(" ", 1)[0] if " " in cut else cut) + "..."
+    return title
+
+
+def _clean_description(text: str) -> str:
+    text = text.strip()
+    return text if len(text) <= _MAX_DESCRIPTION else text[: _MAX_DESCRIPTION - 3] + "..."
 
 
 def predict(text: str) -> IntakeResponse:
@@ -40,7 +56,7 @@ def predict(text: str) -> IntakeResponse:
 
     return IntakeResponse(
         title=_clean_title(text),
-        description=text.strip(),
+        description=_clean_description(text),
         category=category,
         priority=priority,
         dueDate=due_date,
