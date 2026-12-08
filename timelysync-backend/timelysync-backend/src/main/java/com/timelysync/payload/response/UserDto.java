@@ -18,6 +18,9 @@ public class UserDto {
     private Integer xpPoints;
     private List<String> roles;
     private LocalDateTime createdAt;
+    private Boolean emailNotifications;
+    private Boolean inAppReminders;
+    private Integer reminderLeadMinutes;
 
     public static UserDto fromUser(User user) {
         UserDto dto = new UserDto();
@@ -33,6 +36,9 @@ public class UserDto {
         dto.xpPoints = user.getXpPoints();
         dto.roles = user.getRoles();
         dto.createdAt = user.getCreatedAt();
+        dto.emailNotifications = user.wantsEmailReminders();
+        dto.inAppReminders = user.wantsInAppReminders();
+        dto.reminderLeadMinutes = user.reminderLeadMinutesOrDefault();
         return dto;
     }
 
@@ -71,4 +77,8 @@ public class UserDto {
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public Boolean getEmailNotifications() { return emailNotifications; }
+    public Boolean getInAppReminders() { return inAppReminders; }
+    public Integer getReminderLeadMinutes() { return reminderLeadMinutes; }
 }

@@ -154,6 +154,29 @@ public class EmailService {
         }
     }
 
+    public void sendDeadlineReminder(String toEmail, String name, String taskTitle, String taskId, long minutesLeft) {
+        if (!isMailConfigured()) {
+            return;
+        }
+        String safeName = StringUtils.hasText(name) ? name.trim() : "there";
+        String when = minutesLeft >= 120 ? (minutesLeft / 60) + " hours" : minutesLeft + " minutes";
+        String taskUrl = frontendUrl + "/task/" + taskId;
+        String subject = "Reminder: \"" + taskTitle + "\" is due in " + when;
+        String html = """
+                <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1f2937">
+                  <h2 style="color:#2563eb;margin-bottom:8px">Hi %s,</h2>
+                  <p><strong>%s</strong> is due in about %s.</p>
+                  <p style="margin:28px 0"><a href="%s" style="background:#2563eb;color:#fff;padding:12px 20px;
+                     border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">Open task</a></p>
+                </div>
+                """.formatted(escapeHtml(safeName), escapeHtml(taskTitle), when, taskUrl);
+        String text = "Hi " + safeName + ",\n\n\"" + taskTitle + "\" is due in about " + when + ".\n" + taskUrl + "\n";
+        MailSendResult result = send(toEmail, subject, text, html);
+        if (!result.success()) {
+            logger.warn("Reminder email failed for {}: {}", toEmail, result.error());
+        }
+    }
+
     private MailSendResult send(String toEmail, String subject, String text, String html) {
         try {
             logger.info("SMTP auth + send starting (subject=\"{}\", from={}, to={})",

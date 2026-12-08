@@ -54,6 +54,9 @@ public class Task {
 
     private RiskAnalysis riskAnalysis;
 
+    /** When the deadline reminder was sent; cleared if the due date changes. */
+    private LocalDateTime reminderSentAt;
+
     /**
      * The task's first predicted failure risk, saved once and never changed. The
      * failure model uses it as an input feature, so it must stay fixed; feeding the
@@ -121,6 +124,9 @@ public class Task {
 
     public String getProofUrl() { return proofUrl; }
     public void setProofUrl(String proofUrl) { this.proofUrl = proofUrl; }
+
+    public LocalDateTime getReminderSentAt() { return reminderSentAt; }
+    public void setReminderSentAt(LocalDateTime reminderSentAt) { this.reminderSentAt = reminderSentAt; }
 
     public String getProofFileId() { return proofFileId; }
     public void setProofFileId(String proofFileId) { this.proofFileId = proofFileId; }

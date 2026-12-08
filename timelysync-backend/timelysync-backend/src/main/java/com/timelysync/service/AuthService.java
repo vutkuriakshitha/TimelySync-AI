@@ -128,6 +128,15 @@ public class AuthService {
         if (request.getAvatar() != null) {
             user.setAvatar(request.getAvatar());
         }
+        if (request.getEmailNotifications() != null) {
+            user.setEmailNotifications(request.getEmailNotifications());
+        }
+        if (request.getInAppReminders() != null) {
+            user.setInAppReminders(request.getInAppReminders());
+        }
+        if (request.getReminderLeadMinutes() != null) {
+            user.setReminderLeadMinutes(request.getReminderLeadMinutes());
+        }
         User saved = userRepository.save(user);
         return UserDto.fromUser(saved);
     }

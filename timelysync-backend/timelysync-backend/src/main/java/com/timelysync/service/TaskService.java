@@ -130,6 +130,9 @@ public class TaskService {
         task.setPriority(normalizeLevel(request.getPriority()));
         task.setImpact(normalizeLevel(request.getImpact()));
         task.setEffort(normalizeLevel(request.getEffort()));
+        if (!java.util.Objects.equals(task.getDueDate(), request.getDueDate())) {
+            task.setReminderSentAt(null); // new deadline, so a new reminder is due
+        }
         task.setDueDate(request.getDueDate());
         task.setTags(request.getTags() != null ? request.getTags() : task.getTags());
         task.setNotes(request.getNotes());

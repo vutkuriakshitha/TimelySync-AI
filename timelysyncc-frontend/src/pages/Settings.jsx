@@ -16,16 +16,18 @@ import { AuthContext } from "../context/AuthContext";
 import toast from "react-hot-toast";
 
 const Settings = () => {
-  const { changePassword, deleteAccount } = useContext(AuthContext);
+  const { user, updateUser, changePassword, deleteAccount } = useContext(AuthContext);
   const navigate = useNavigate();
 
+  // Reminder preferences are saved on the server (they drive the reminder job);
+  // dark mode is a display preference for this device only.
   const [settings, setSettings] = useState({
-    emailNotifications: localStorage.getItem("pref_emailNotifications") !== "false",
-    pushNotifications: localStorage.getItem("pref_pushNotifications") !== "false",
+    emailNotifications: user?.emailNotifications !== false,
+    inAppReminders: user?.inAppReminders !== false,
+    reminderLeadMinutes: user?.reminderLeadMinutes || 60,
     darkMode: localStorage.getItem("darkMode") === "true",
-    language: localStorage.getItem("pref_language") || "en",
-    reminderTime: localStorage.getItem("pref_reminderTime") || "1hour",
   });
+  const [saving, setSaving] = useState(false);
 
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
@@ -35,14 +37,17 @@ const Settings = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const handleSave = () => {
-    localStorage.setItem("pref_emailNotifications", String(settings.emailNotifications));
-    localStorage.setItem("pref_pushNotifications", String(settings.pushNotifications));
+  const handleSave = async () => {
     localStorage.setItem("darkMode", String(settings.darkMode));
-    localStorage.setItem("pref_language", settings.language);
-    localStorage.setItem("pref_reminderTime", settings.reminderTime);
     document.body.classList.toggle("dark-mode", settings.darkMode);
-    toast.success("Settings saved successfully!");
+    setSaving(true);
+    const result = await updateUser({
+      emailNotifications: settings.emailNotifications,
+      inAppReminders: settings.inAppReminders,
+      reminderLeadMinutes: Number(settings.reminderLeadMinutes),
+    });
+    setSaving(false);
+    if (result.success) toast.success("Settings saved");
   };
 
   const handleChangePassword = async (e) => {
@@ -90,33 +95,33 @@ const Settings = () => {
                 <Bell size={18} /> Notifications
               </h5>
               <p className="text-muted small mb-3">
-                These preferences are stored on this device only (demo). They do not send live emails or push alerts yet.
+                You get one reminder per task before its deadline. Email reminders need email to be set up on the server.
               </p>
               <Form>
                 <Form.Check
                   type="switch"
-                  label="Email Notifications"
+                  label="Email reminders"
                   checked={settings.emailNotifications}
                   onChange={(e) => setSettings({ ...settings, emailNotifications: e.target.checked })}
                   className="mb-3"
                 />
                 <Form.Check
                   type="switch"
-                  label="Push Notifications"
-                  checked={settings.pushNotifications}
-                  onChange={(e) => setSettings({ ...settings, pushNotifications: e.target.checked })}
+                  label="In-app reminders"
+                  checked={settings.inAppReminders}
+                  onChange={(e) => setSettings({ ...settings, inAppReminders: e.target.checked })}
                   className="mb-3"
                 />
                 <Form.Group className="mt-3">
-                  <Form.Label>Reminder Time</Form.Label>
+                  <Form.Label>Remind me</Form.Label>
                   <Form.Select
-                    value={settings.reminderTime}
-                    onChange={(e) => setSettings({ ...settings, reminderTime: e.target.value })}
+                    value={settings.reminderLeadMinutes}
+                    onChange={(e) => setSettings({ ...settings, reminderLeadMinutes: e.target.value })}
                   >
-                    <option value="15min">15 minutes before</option>
-                    <option value="30min">30 minutes before</option>
-                    <option value="1hour">1 hour before</option>
-                    <option value="1day">1 day before</option>
+                    <option value={15}>15 minutes before</option>
+                    <option value={30}>30 minutes before</option>
+                    <option value={60}>1 hour before</option>
+                    <option value={1440}>1 day before</option>
                   </Form.Select>
                 </Form.Group>
               </Form>
@@ -162,19 +167,8 @@ const Settings = () => {
                   onChange={(e) => setSettings({ ...settings, darkMode: e.target.checked })}
                   className="mb-3"
                 />
-                <Form.Group className="mt-3">
-                  <Form.Label>Language</Form.Label>
-                  <Form.Select
-                    value={settings.language}
-                    onChange={(e) => setSettings({ ...settings, language: e.target.value })}
-                  >
-                    <option value="en">English</option>
-                    <option value="es">Spanish</option>
-                    <option value="fr">French</option>
-                  </Form.Select>
-                </Form.Group>
               </Form>
-              <Button variant="primary" className="mt-3 w-100" onClick={handleSave}>
+              <Button variant="primary" className="mt-3 w-100" onClick={handleSave} disabled={saving}>
                 <Save size={18} className="me-2" />
                 Save Settings
               </Button>
