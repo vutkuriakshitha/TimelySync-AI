@@ -102,7 +102,7 @@ public class AuthService {
 
         emailService.sendWelcomeEmail(user.getEmail(), user.getName());
 
-        String token = jwtUtils.generateTokenFromEmail(email);
+        String token = jwtUtils.generateToken(user);
         return new JwtResponse(token, UserDto.fromUser(user));
     }
 
@@ -141,12 +141,18 @@ public class AuthService {
         return UserDto.fromUser(saved);
     }
 
-    public void changePassword(User user, ChangePasswordRequest request) {
+    /**
+     * Changes the password and signs out every other session (their tokens carry the
+     * old tokenVersion). Returns a fresh token so the current session stays signed in.
+     */
+    public String changePassword(User user, ChangePasswordRequest request) {
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
             throw new BadRequestException("Current password is incorrect");
         }
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.setTokenVersion(user.getTokenVersionOrZero() + 1);
         userRepository.save(user);
+        return jwtUtils.generateToken(user);
     }
 
     /** Deletes the user and everything that belongs to them, so no orphaned data is left behind. */
@@ -220,6 +226,7 @@ public class AuthService {
         }
 
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.setTokenVersion(user.getTokenVersionOrZero() + 1); // sign out all existing sessions
         user.setPasswordResetTokenHash(null);
         user.setPasswordResetTokenExpiry(null);
         userRepository.save(user);

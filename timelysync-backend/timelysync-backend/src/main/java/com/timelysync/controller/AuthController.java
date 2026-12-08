@@ -56,10 +56,12 @@ public class AuthController {
     }
 
     @PutMapping("/me/password")
-    public ResponseEntity<MessageResponse> changePassword(@AuthenticationPrincipal UserDetailsImpl userDetails,
+    public ResponseEntity<java.util.Map<String, String>> changePassword(@AuthenticationPrincipal UserDetailsImpl userDetails,
                                                             @Valid @RequestBody ChangePasswordRequest request) {
-        authService.changePassword(userDetails.getUser(), request);
-        return ResponseEntity.ok(new MessageResponse("Password updated successfully"));
+        String token = authService.changePassword(userDetails.getUser(), request);
+        return ResponseEntity.ok(java.util.Map.of(
+                "message", "Password updated. Other devices have been signed out.",
+                "token", token));
     }
 
     @DeleteMapping("/me")

@@ -1,5 +1,6 @@
 package com.timelysync.security.jwt;
 
+import com.timelysync.model.User;
 import com.timelysync.security.UserDetailsImpl;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
@@ -41,14 +42,18 @@ public class JwtUtils {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Claim holding the user's tokenVersion; tokens with an older version are rejected. */
+    public static final String TOKEN_VERSION_CLAIM = "tv";
+
     public String generateJwtToken(Authentication authentication) {
         UserDetailsImpl userPrincipal = (UserDetailsImpl) authentication.getPrincipal();
-        return generateTokenFromEmail(userPrincipal.getUsername());
+        return generateToken(userPrincipal.getUser());
     }
 
-    public String generateTokenFromEmail(String email) {
+    public String generateToken(User user) {
         return Jwts.builder()
-                .subject(email)
+                .subject(user.getEmail())
+                .claim(TOKEN_VERSION_CLAIM, user.getTokenVersionOrZero())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
                 .signWith(key())
@@ -57,6 +62,12 @@ public class JwtUtils {
 
     public long getExpirationMs() {
         return jwtExpirationMs;
+    }
+
+    public int getTokenVersion(String token) {
+        Object value = Jwts.parser().verifyWith(key()).build()
+                .parseSignedClaims(token).getPayload().get(TOKEN_VERSION_CLAIM);
+        return value instanceof Number n ? n.intValue() : 0;
     }
 
     public String getEmailFromJwtToken(String token) {

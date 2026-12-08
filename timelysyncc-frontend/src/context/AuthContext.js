@@ -145,8 +145,12 @@ export const AuthProvider = ({ children }) => {
 
   const changePassword = async (currentPassword, newPassword) => {
     try {
-      await authService.changePassword(currentPassword, newPassword);
-      toast.success("Password updated successfully");
+      const response = await authService.changePassword(currentPassword, newPassword);
+      // Changing the password signs out other sessions; keep this one with the new token.
+      if (response.data?.token) {
+        localStorage.setItem("token", response.data.token);
+      }
+      toast.success("Password updated. Other devices have been signed out.");
       return { success: true };
     } catch (error) {
       const message =
