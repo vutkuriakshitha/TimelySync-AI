@@ -75,3 +75,14 @@ def save_outcome_feedback(payload: dict):
         })
     except PyMongoError as exc:
         logger.warning("Could not persist outcome feedback: %s", exc)
+
+
+def load_outcome_feedback() -> list[dict]:
+    """Returns the real task outcomes sent by the backend (empty if storage is off)."""
+    if not is_enabled():
+        return []
+    try:
+        return list(get_db().ai_outcome_feedback.find({}, {"_id": 0}))
+    except PyMongoError as exc:
+        logger.warning("Could not load outcome feedback: %s", exc)
+        return []

@@ -111,6 +111,27 @@ python -m eval.run_eval --classic              # same measures for the classic p
 ```
 `eval/documents.json` holds a small set of varied, hand-labelled notices. It is a smoke test, not a benchmark: add your own real documents to measure how it handles unseen formats.
 
+## How the task models are trained
+
+There is no real usage history yet, so the four task models are trained on generated data whose patterns mirror real behaviour (tight deadline + high effort + weak track record means higher risk, plus random noise). Accuracy below is measured on a held-back part of that same generated data, so it shows the models learned the patterns, not how they do on real users.
+
+| Model | Algorithm | Accuracy (synthetic test set) |
+|-------|-----------|-------------------------------|
+| Failure risk | Random forest | 78.8%, AUC 0.75 |
+| Impact severity (4 levels) | Random forest | 68.4% |
+| Post-deadline cause (5 causes) | Random forest | 44.7% |
+| Intake category / priority | TF-IDF + logistic regression | 100% / 70.1% |
+
+For deadline extraction, the hand-labelled documents in `eval/documents.json` give a more honest number (classic pipeline: 94.4% date recall, 76.5% date-kind accuracy).
+
+**Learning from real outcomes.** Each time a task is completed, the backend sends the real outcome to the AI service, which stores it in `ai_outcome_feedback`. Once there are at least 200 outcomes, retrain the failure model on synthetic plus real data, and check accuracy on held-back real outcomes:
+
+```bash
+cd ai-service
+python -m app.training.train_failure_model --with-feedback   # needs MONGODB_URI
+curl -X POST http://localhost:8010/admin/reload-models -H "X-Internal-Api-Key: $AI_INTERNAL_API_KEY"
+```
+
 ## Deployment
 
 Free-tier setup: **MongoDB Atlas** (database) and **Render** (AI service, API and frontend). The `render.yaml` Blueprint creates all three Render services. Step-by-step instructions are in [DEPLOY.md](./DEPLOY.md).
