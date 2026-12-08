@@ -85,7 +85,7 @@ public class UserStatsService {
         if (completedCount >= 10) checkAndUnlockAchievement(user, "task_complete_10", null);
         if (user.getStreakDays() != null && user.getStreakDays() >= 7) checkAndUnlockAchievement(user, "streak_7", null);
         if (onTime) {
-            long onTimeCount = taskRepository.findByUserIdAndStatus(user.getId(), "COMPLETED").size();
+            long onTimeCount = taskRepository.countByUserIdAndStatusAndPostAnalysisCompletedOnTimeTrue(user.getId(), "COMPLETED");
             if (onTimeCount >= 5) checkAndUnlockAchievement(user, "on_time_5", null);
         }
     }

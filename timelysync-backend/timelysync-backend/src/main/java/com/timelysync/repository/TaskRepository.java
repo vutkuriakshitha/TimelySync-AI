@@ -19,5 +19,8 @@ public interface TaskRepository extends MongoRepository<Task, String> {
 
     long countByUserIdAndStatus(String userId, String status);
 
+    /** Completed tasks that were finished on or before their deadline. */
+    long countByUserIdAndStatusAndPostAnalysisCompletedOnTimeTrue(String userId, String status);
+
     void deleteByUserId(String userId);
 }

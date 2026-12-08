@@ -37,6 +37,8 @@ import { TaskContext } from "../context/TaskContext";
 import ImpactSimulationModal from "../components/tasks/ImpactSimulationModal";
 import PostAnalysisModal from "../components/tasks/PostAnalysisModal";
 import ModelSourceNote from "../components/common/ModelSourceNote";
+import taskService from "../services/taskService";
+import toast from "react-hot-toast";
 
 const timeAgo = (iso) => {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -128,6 +130,21 @@ const TaskDetail = () => {
       console.error("Error completing task:", error);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // The proof endpoint needs the login token, so fetch it as a blob and open
+  // that, instead of linking to the URL directly.
+  const handleViewProof = async () => {
+    const proofWindow = window.open("", "_blank");
+    try {
+      const response = await taskService.getProof(id);
+      const url = URL.createObjectURL(response.data);
+      if (proofWindow) proofWindow.location.href = url;
+      else window.location.href = url;
+    } catch (error) {
+      if (proofWindow) proofWindow.close();
+      toast.error("Could not open the proof file");
     }
   };
 
@@ -513,6 +530,13 @@ const TaskDetail = () => {
                   <div className="mb-3">
                     <small className="text-muted">Completed</small>
                     <p className="mb-0 fw-semibold text-success">{formatDate(task.completedAt)}</p>
+                  </div>
+                )}
+                {task.proofFileId && (
+                  <div className="mb-2">
+                    <Button variant="link" className="p-0" onClick={handleViewProof}>
+                      View completion proof ({task.proofFileName || "file"}) →
+                    </Button>
                   </div>
                 )}
                 {task.postAnalysis && (

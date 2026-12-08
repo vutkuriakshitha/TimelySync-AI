@@ -34,6 +34,8 @@ const taskService = {
   deleteSubtask: (taskId, subtaskId) =>
     api.delete(`/tasks/${taskId}/subtasks/${subtaskId}`),
 
+  getProof: (taskId) => api.get(`/tasks/${taskId}/proof`, { responseType: "blob" }),
+
   getImpactSimulation: (taskId) => api.get(`/tasks/${taskId}/impact-simulation`),
 };
 

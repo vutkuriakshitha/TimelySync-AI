@@ -3,31 +3,19 @@ import React, { createContext, useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import authService from "../services/authService";
-import accountService from "../services/accountService";
 import { registerUnauthorizedHandler } from "../services/api";
 
 export const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [availableAccounts, setAvailableAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
-
-  const loadAvailableAccounts = useCallback(async () => {
-    try {
-      const response = await accountService.getLinkedAccounts();
-      setAvailableAccounts(response.data || []);
-    } catch (error) {
-      console.error("Error loading linked accounts:", error);
-    }
-  }, []);
 
   const clearSession = useCallback(() => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setUser(null);
-    setAvailableAccounts([]);
   }, []);
 
   // Validate any stored token against the server on first load, rather than
@@ -43,7 +31,6 @@ export const AuthProvider = ({ children }) => {
         const response = await authService.getCurrentUser();
         setUser(response.data);
         localStorage.setItem("user", JSON.stringify(response.data));
-        loadAvailableAccounts();
       } catch (error) {
         clearSession();
       } finally {
@@ -51,7 +38,7 @@ export const AuthProvider = ({ children }) => {
       }
     };
     bootstrap();
-  }, [clearSession, loadAvailableAccounts]);
+  }, [clearSession]);
 
   // Register a global 401 handler so expired tokens on protected pages
   // force a clean logout — but never yank users off public auth routes.
@@ -99,7 +86,6 @@ export const AuthProvider = ({ children }) => {
 
       toast.success(`Welcome back, ${userData.name}!`);
       navigate("/dashboard");
-      loadAvailableAccounts();
 
       return { success: true };
     } catch (error) {
@@ -120,7 +106,6 @@ export const AuthProvider = ({ children }) => {
 
       toast.success(`Welcome to TimelySync, ${userData.name}!`);
       navigate("/dashboard");
-      loadAvailableAccounts();
 
       return { success: true };
     } catch (error) {
@@ -186,32 +171,17 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const switchAccount = async (accountId) => {
-    try {
-      const response = await accountService.switchAccount(accountId);
-      setUser(response.data);
-      localStorage.setItem("user", JSON.stringify(response.data));
-      toast.success("Account switched successfully");
-      return { success: true };
-    } catch (error) {
-      toast.error("Failed to switch account");
-      return { success: false };
-    }
-  };
-
   return (
     <AuthContext.Provider
       value={{
         user,
         loading,
-        availableAccounts,
         login,
         register,
         logout,
         updateUser,
         changePassword,
         deleteAccount,
-        switchAccount,
       }}
     >
       {children}

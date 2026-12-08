@@ -33,7 +33,6 @@ public class User {
     private Integer xpPoints = 0;
 
     private String accountType = "standard";
-    private String currentAccountId;
 
     private LocalDateTime lastActivityDate;
     private LocalDateTime createdAt = TimeUtil.nowUtc();
@@ -80,8 +79,6 @@ public class User {
     public String getAccountType() { return accountType; }
     public void setAccountType(String accountType) { this.accountType = accountType; }
 
-    public String getCurrentAccountId() { return currentAccountId; }
-    public void setCurrentAccountId(String currentAccountId) { this.currentAccountId = currentAccountId; }
 
     public LocalDateTime getLastActivityDate() { return lastActivityDate; }
     public void setLastActivityDate(LocalDateTime lastActivityDate) { this.lastActivityDate = lastActivityDate; }

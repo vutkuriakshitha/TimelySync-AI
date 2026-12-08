@@ -83,6 +83,19 @@ public class TaskController {
         return ResponseEntity.ok(taskService.completeTask(id, userDetails.getUser(), proof));
     }
 
+    @GetMapping("/{id}/proof")
+    public ResponseEntity<org.springframework.core.io.Resource> getProof(@PathVariable String id,
+                                                                       @AuthenticationPrincipal UserDetailsImpl userDetails)
+            throws java.io.IOException {
+        var resource = taskService.getProof(id, userDetails.getUser());
+        String contentType = resource.getContentType() != null ? resource.getContentType() : "application/octet-stream";
+        return ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.parseMediaType(contentType))
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"" + resource.getFilename().replace("\"", "") + "\"")
+                .body(resource);
+    }
+
     @PostMapping("/{id}/subtasks")
     public ResponseEntity<Task> addSubtask(@PathVariable String id, @Valid @RequestBody SubtaskRequest request,
                                             @AuthenticationPrincipal UserDetailsImpl userDetails) {

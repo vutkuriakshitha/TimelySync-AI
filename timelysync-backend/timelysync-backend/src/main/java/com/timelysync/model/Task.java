@@ -49,6 +49,8 @@ public class Task {
 
     private String proofFileName;
     private String proofUrl;
+    /** GridFS id of the uploaded proof file (see FileStorageService). */
+    private String proofFileId;
 
     private RiskAnalysis riskAnalysis;
 
@@ -119,6 +121,9 @@ public class Task {
 
     public String getProofUrl() { return proofUrl; }
     public void setProofUrl(String proofUrl) { this.proofUrl = proofUrl; }
+
+    public String getProofFileId() { return proofFileId; }
+    public void setProofFileId(String proofFileId) { this.proofFileId = proofFileId; }
 
     public RiskAnalysis getRiskAnalysis() { return riskAnalysis; }
     public void setRiskAnalysis(RiskAnalysis riskAnalysis) { this.riskAnalysis = riskAnalysis; }

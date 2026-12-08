@@ -81,7 +81,6 @@ public class WebSecurityConfig {
                             "/actuator/info"
                     ).permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                    .requestMatchers("/uploads/**").authenticated()
                     .anyRequest().authenticated());
 
         http.addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class);

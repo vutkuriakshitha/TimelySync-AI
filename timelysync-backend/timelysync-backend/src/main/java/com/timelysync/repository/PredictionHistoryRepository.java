@@ -6,4 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface PredictionHistoryRepository extends MongoRepository<PredictionHistory, String> {
+
+    void deleteByUserId(String userId);
 }

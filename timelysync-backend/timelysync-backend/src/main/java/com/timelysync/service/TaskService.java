@@ -145,6 +145,7 @@ public class TaskService {
 
     public void deleteTask(String id, User user) {
         Task task = getTaskById(id, user);
+        fileStorageService.deleteForTask(task);
         taskRepository.delete(task);
     }
 
@@ -171,9 +172,9 @@ public class TaskService {
         task.setUpdatedAt(now);
 
         if (proofFile != null && !proofFile.isEmpty()) {
-            String storedName = fileStorageService.store(proofFile);
+            task.setProofFileId(fileStorageService.store(proofFile, user.getId()));
             task.setProofFileName(proofFile.getOriginalFilename());
-            task.setProofUrl(fileStorageService.toPublicUrl(storedName));
+            task.setProofUrl("/api/tasks/" + task.getId() + "/proof");
         }
 
         task.setPostAnalysis(aiClientService.predictPostAnalysis(task, onTime, daysLate, completionRate, onTimeRate));
@@ -186,6 +187,15 @@ public class TaskService {
                 "Task \"" + saved.getTitle() + "\" marked as completed" + (onTime ? " on time!" : "."));
 
         return saved;
+    }
+
+    /** Returns the task's proof file after checking that the task belongs to the user. */
+    public org.springframework.data.mongodb.gridfs.GridFsResource getProof(String taskId, User user) {
+        Task task = getTaskById(taskId, user);
+        if (task.getProofFileId() == null) {
+            throw new ResourceNotFoundException("This task has no proof file");
+        }
+        return fileStorageService.load(task.getProofFileId());
     }
 
     public Task addSubtask(String taskId, SubtaskRequest request, User user) {

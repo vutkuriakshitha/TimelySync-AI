@@ -11,4 +11,6 @@ public interface AchievementRepository extends MongoRepository<Achievement, Stri
     List<Achievement> findByUserIdAndUnlockedTrueOrderByUnlockedAtDesc(String userId);
     Optional<Achievement> findByUserIdAndType(String userId, String type);
     long countByUserIdAndUnlockedTrue(String userId);
+
+    void deleteByUserId(String userId);
 }

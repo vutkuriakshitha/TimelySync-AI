@@ -30,6 +30,11 @@ import com.timelysync.payload.request.UpdateProfileRequest;
 import com.timelysync.payload.response.ForgotPasswordResponse;
 import com.timelysync.payload.response.JwtResponse;
 import com.timelysync.payload.response.UserDto;
+import com.timelysync.model.Task;
+import com.timelysync.repository.AchievementRepository;
+import com.timelysync.repository.NotificationRepository;
+import com.timelysync.repository.PredictionHistoryRepository;
+import com.timelysync.repository.TaskRepository;
 import com.timelysync.repository.UserRepository;
 import com.timelysync.security.UserDetailsImpl;
 import com.timelysync.security.jwt.JwtUtils;
@@ -56,6 +61,21 @@ public class AuthService {
 
     @Autowired
     private EmailService emailService;
+
+    @Autowired
+    private TaskRepository taskRepository;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
+
+    @Autowired
+    private AchievementRepository achievementRepository;
+
+    @Autowired
+    private PredictionHistoryRepository predictionHistoryRepository;
+
+    @Autowired
+    private FileStorageService fileStorageService;
 
     /**
      * LOCAL DEVELOPMENT ONLY: when SMTP is unavailable, return the reset link in the
@@ -120,7 +140,17 @@ public class AuthService {
         userRepository.save(user);
     }
 
+    /** Deletes the user and everything that belongs to them, so no orphaned data is left behind. */
     public void deleteAccount(User user) {
+        String userId = user.getId();
+        List<Task> tasks = taskRepository.findByUserId(userId);
+        for (Task task : tasks) {
+            fileStorageService.deleteForTask(task);
+        }
+        taskRepository.deleteByUserId(userId);
+        notificationRepository.deleteByUserId(userId);
+        achievementRepository.deleteByUserId(userId);
+        predictionHistoryRepository.deleteByUserId(userId);
         userRepository.delete(user);
     }
 
