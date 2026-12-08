@@ -3,6 +3,7 @@ import React from "react";
 import { Card, Badge, ProgressBar } from "react-bootstrap";
 import { useNavigate } from "react-router-dom";
 import { Brain, ArrowRight } from "lucide-react";
+import ModelSourceNote from "../common/ModelSourceNote";
 
 const FailurePredictionCard = ({ predictions }) => {
   const navigate = useNavigate();
@@ -48,7 +49,8 @@ const FailurePredictionCard = ({ predictions }) => {
               style={{ height: "8px" }}
               className="mb-2"
             />
-            <div className="d-flex justify-content-end">
+            <div className="d-flex justify-content-between align-items-center">
+              <ModelSourceNote modelVersion={pred.modelVersion} />
               <small className="text-primary dash-icon-text dash-meta">
                 View Task <ArrowRight size={12} />
               </small>
