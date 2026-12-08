@@ -39,6 +39,7 @@ import PostAnalysisModal from "../components/tasks/PostAnalysisModal";
 import ModelSourceNote from "../components/common/ModelSourceNote";
 import taskService from "../services/taskService";
 import toast from "react-hot-toast";
+import { toDatetimeLocalValue } from "../utils/dates";
 
 const timeAgo = (iso) => {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -62,7 +63,11 @@ const TaskDetail = () => {
     addSubtask,
   } = useContext(TaskContext);
 
-  const task = tasks.find((t) => t.id === id);
+  // Prefer the copy in the shared task list; when the page is opened directly
+  // (refresh or a shared link) the list may not be loaded yet, so fetch the task.
+  const [fetchedTask, setFetchedTask] = useState(null);
+  const [fetchFailed, setFetchFailed] = useState(false);
+  const task = tasks.find((t) => t.id === id) || (fetchedTask?.id === id ? fetchedTask : null);
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
@@ -75,7 +80,22 @@ const TaskDetail = () => {
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
 
   useEffect(() => {
-    if (!tasksLoading && !task) {
+    if (tasks.some((t) => t.id === id)) return undefined;
+    let cancelled = false;
+    setFetchFailed(false);
+    taskService
+      .getTaskById(id)
+      .then((response) => !cancelled && setFetchedTask(response.data))
+      .catch(() => !cancelled && setFetchFailed(true));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  useEffect(() => {
+    if (fetchFailed && !tasksLoading && !task) {
+      toast.error("That task could not be found");
       navigate("/dashboard");
       return;
     }
@@ -83,7 +103,7 @@ const TaskDetail = () => {
       setEditForm({
         title: task.title,
         description: task.description || "",
-        dueDate: task.dueDate ? new Date(task.dueDate).toISOString().slice(0, 16) : "",
+        dueDate: task.dueDate ? toDatetimeLocalValue(task.dueDate) : "",
         priority: task.priority || "MEDIUM",
         impact: task.impact || "MEDIUM",
         effort: task.effort || "MEDIUM",
@@ -93,7 +113,7 @@ const TaskDetail = () => {
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, task?.id, tasksLoading]);
+  }, [id, task?.id, tasksLoading, fetchFailed]);
 
   const handleUpdate = async () => {
     setIsSubmitting(true);
@@ -202,7 +222,7 @@ const TaskDetail = () => {
     return `${days} days remaining`;
   };
 
-  if (tasksLoading || !task) {
+  if (!task) {
     return (
       <Container className="text-center py-5">
         <Spinner animation="border" variant="primary" />

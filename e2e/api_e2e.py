@@ -63,7 +63,7 @@ def make_pdf(lines: list[str]) -> bytes:
     offsets = []
     for i, body in enumerate(objects, start=1):
         offsets.append(len(out))
-        out += f"{i} 0 obj".encode() + body + b"endobj\n"
+        out += f"{i} 0 obj\n".encode() + body + b"\nendobj\n"
     xref = len(out)
     out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
     for off in offsets:

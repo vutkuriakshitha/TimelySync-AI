@@ -14,15 +14,10 @@ import toast from "react-hot-toast";
 
 import { TaskContext } from "../context/TaskContext";
 import SmartIntakeModal from "../components/tasks/SmartIntakeModal";
+import { toDatetimeLocalValue } from "../utils/dates";
 
 // Converts an ISO date string into the "yyyy-MM-ddTHH:mm" format required by
 // <input type="datetime-local">.
-const toDatetimeLocalValue = (isoString) => {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
 
 const emptyForm = {
   title: "",

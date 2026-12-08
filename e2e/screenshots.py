@@ -91,29 +91,44 @@ def main() -> int:
         ]:
             shot(name, path)
 
-        # Impact Simulation modal from Task Detail
-        page.goto(f"{WEB}/task/{tasks[0]['id']}")
-        page.wait_for_load_state("networkidle")
-        page.get_by_role("button", name="Run Impact Simulation").first.click()
-        page.get_by_text("Severity level").wait_for(timeout=30000)
-        shot("impact-modal")
+        def step(name: str, action):
+            """Runs one UI flow; on failure records it and saves what the page showed."""
+            try:
+                action()
+                shot(name)
+            except Exception as exc:  # noqa: BLE001 - report every failing flow, keep going
+                page.screenshot(path=str(OUT / f"FAILED-{name}.png"), full_page=True)
+                body = page.inner_text("body")[:400].replace("\n", " | ")
+                problems.append(f"{name}: {type(exc).__name__} at {page.url}: {body}")
 
-        # Post-analysis modal for the late task
-        page.goto(f"{WEB}/task/{late['id']}")
-        page.wait_for_load_state("networkidle")
-        page.get_by_role("button", name="View Post-Analysis Report").click()
-        page.get_by_text("Completed late").wait_for(timeout=10000)
-        shot("post-analysis-modal")
+        def impact():
+            page.goto(f"{WEB}/task/{tasks[0]['id']}")
+            page.get_by_role("button", name="Run Impact Simulation").first.click(timeout=30000)
+            page.get_by_text("Severity level").wait_for(timeout=30000)
 
-        # Smart Intake modal with pasted text
-        page.goto(f"{WEB}/create-task?smart=true")
-        page.wait_for_load_state("networkidle")
-        future = datetime.now() + timedelta(days=20)
-        page.locator("textarea").first.fill(
-            f"Register for the AI workshop on or before {future:%d %B %Y}. Workshop on {future + timedelta(days=3):%d %B %Y}.")
-        page.get_by_role("button", name="Extract Deadlines with AI").click()
-        page.get_by_text("Classic ML pipeline").or_(page.get_by_text("Read by LLM")).first.wait_for(timeout=60000)
-        shot("smart-intake-results")
+        def post_analysis():
+            page.goto(f"{WEB}/task/{late['id']}")
+            page.get_by_role("button", name="View Post-Analysis Report").click(timeout=30000)
+            page.get_by_text("Completed late").wait_for(timeout=10000)
+
+        def smart_intake():
+            page.goto(f"{WEB}/create-task?smart=true")
+            future = datetime.now() + timedelta(days=20)
+            page.locator("textarea").first.fill(
+                f"Register for the AI workshop on or before {future:%d %B %Y}. "
+                f"Workshop on {future + timedelta(days=3):%d %B %Y}.")
+            page.get_by_role("button", name="Extract Deadlines with AI").click()
+            page.get_by_text("Classic ML pipeline").or_(page.get_by_text("Read by LLM")).first.wait_for(timeout=60000)
+
+        def dashboard_impact():
+            page.goto(f"{WEB}/dashboard")
+            page.get_by_role("button", name="Impact").first.click(timeout=30000)
+            page.get_by_text("Severity level").wait_for(timeout=30000)
+
+        step("impact-modal", impact)
+        step("post-analysis-modal", post_analysis)
+        step("smart-intake-results", smart_intake)
+        step("dashboard-impact-modal", dashboard_impact)
 
         browser.close()
 
